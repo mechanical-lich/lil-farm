@@ -39,6 +39,7 @@ import { HOLIDAY_DECOR_SMALL_IDS } from '../sim/holidaykinds.js';
 import { useFlowerSheet } from './flowerart.js';
 import { useAquaticSheet } from './fishart.js';
 import { buildRoadStrip, ROAD_PIECES } from './cityart.js';
+import { winterise, WINTER_PLAN } from './winterart.js';
 
 /**
  * The soil capsule set — the art tilling is actually drawn with.
@@ -650,6 +651,34 @@ export async function loadSheets() {
     // The city, and the road's autotile pieces assembled from it.
     city, cityroad: buildRoadCanvas(city), factory,
   };
+}
+
+/**
+ * The same sheets with snow on them, for the winter look.
+ *
+ * Only the sheets the land is made of are copied and changed — see
+ * render/winterart.js for what is done to each. Everything else is the very
+ * same image, so the result can stand in for the ordinary set anywhere:
+ * nothing that draws has to know which it was handed. The soil capsules and
+ * the road strip are shared too; a bed has its grass knocked out already, and
+ * the road is kept clear.
+ */
+export function buildWinterSheets(sheets) {
+  const winter = { ...sheets };
+  for (const [name, plan] of Object.entries(WINTER_PLAN)) {
+    const src = sheets[name];
+    if (!src) continue;
+    const canvas = document.createElement('canvas');
+    canvas.width = src.width;
+    canvas.height = src.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    winterise(img.data, canvas.width, canvas.height, plan);
+    ctx.putImageData(img, 0, 0);
+    winter[name] = canvas;
+  }
+  return winter;
 }
 
 /** Runs render/cityart.js over the loaded sheet and hands back a canvas. */

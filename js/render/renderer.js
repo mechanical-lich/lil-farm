@@ -66,6 +66,13 @@ export class Renderer {
     this.forceNext = true;
   }
 
+  /** Swaps the art everything is drawn from — the winter look, or back. */
+  setSheets(sheets) {
+    if (this.sheets === sheets) return;
+    this.sheets = sheets;
+    this.forceNext = true;
+  }
+
   /** Redraw on the next opportunity even if nothing looks different. */
   invalidate() { this.forceNext = true; }
 

@@ -158,6 +158,26 @@ export function initSettingsPanel(state, { serialize, autosaver, onMessage } = {
   });
   showOutfits();
 
+  // Snow on the ground, the roofs and the trees. It comes on by itself when
+  // December starts and goes off when it ends, but only once each way — in
+  // between it is this switch's, any month of the year. The label is read
+  // afresh each time the panel opens, since the season may have moved it.
+  const winterBtn = document.getElementById('settings-winter');
+  const showWinter = () => {
+    const on = getPref('winterLook');
+    winterBtn.textContent = on ? 'Snow: on' : 'Snow: off';
+    winterBtn.classList.toggle('on', on);
+  };
+  winterBtn.addEventListener('click', () => {
+    const next = !getPref('winterLook');
+    setPref('winterLook', next);
+    showWinter();
+    emit('prefs:changed', 'winterLook');
+    onMessage?.(next ? 'Snow has settled on the farm' : 'The snow has melted');
+  });
+  showWinter();
+  on('panel:open', (who) => { if (who === 'settings') showWinter(); });
+
   document.getElementById('settings-give').addEventListener('click', () => {
     for (const [id, qty] of Object.entries(START_INVENTORY)) addItem(state, id, qty);
     state.money += 1000;

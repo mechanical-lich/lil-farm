@@ -4,7 +4,8 @@ import {
   TILE, TICK_MS, START_INVENTORY, TESTING, CATCHUP_SLICE_MS, CATCHUP_HIDDEN_SLICE_MS,
   MAX_CATCHUP_TICKS,
 } from './config.js';
-import { loadSheets, GOURD_DECOR } from './render/sprites.js';
+import { loadSheets, buildWinterSheets, GOURD_DECOR } from './render/sprites.js';
+import { getPref, followTheSeason } from './engine/prefs.js';
 import { Renderer } from './render/renderer.js';
 import { Camera } from './render/camera.js';
 import { GameLoop, runCatchup, discardSkipped } from './engine/loop.js';
@@ -28,7 +29,7 @@ import { notePlayDay, earnedSince, achievementDef, notePet } from './sim/achieve
 import { noteParty } from './sim/balloons.js';
 import { noteHalloween } from './sim/lanterns.js';
 import { noteThanksgiving } from './sim/thanksgiving.js';
-import { noteChristmas } from './sim/christmas.js';
+import { noteChristmas, isChristmasSeason } from './sim/christmas.js';
 import { isHolidayDecor, canPlaceHolidayDecor, placeHolidayDecor } from './sim/holidaydecor.js';
 import { befriend, shoo } from './sim/wildlife.js';
 import { readSeedId, seedName } from './sim/flowergenes.js';
@@ -103,6 +104,19 @@ async function boot() {
   const camera = new Camera(state.grid.w, state.grid.h);
   sceneView.camera = camera;
   const renderer = new Renderer(els.canvas, sheets, camera);
+
+  // The winter look: the same sheets with snow on them, built the first time
+  // they are wanted and swapped in whole, so nothing that draws knows. It is a
+  // setting, and December turns it on once by itself — see followTheSeason.
+  // Settled here, before the first frame, so the farm never flashes green.
+  let winterSheets = null;
+  const applyLook = () => {
+    if (getPref('winterLook')) winterSheets = winterSheets || buildWinterSheets(sheets);
+    renderer.setSheets(getPref('winterLook') ? winterSheets : sheets);
+  };
+  followTheSeason(isChristmasSeason(today()), today().slice(0, 4));
+  applyLook();
+  events.on('prefs:changed', (key) => { if (key === 'winterLook') applyLook(); });
   camera.centerOnTile(state.farmer.x, state.farmer.y);
 
   // Replay the time the tab was closed before the first paint, so the player

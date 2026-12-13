@@ -8,7 +8,7 @@
 // ⚠ Bump CACHE_VERSION on every deploy. Assets are served cache-first, so
 // without a bump a returning player keeps the old build indefinitely.
 
-const CACHE_VERSION = 'lil-farm-v70';
+const CACHE_VERSION = 'lil-farm-v71';
 
 const SHELL = [
   './',
@@ -61,6 +61,7 @@ const SHELL = [
   './js/render/tilerender.js',
   './js/render/cityrender.js',
   './js/render/cityart.js',
+  './js/render/winterart.js',
   './js/render/entityrender.js',
   './js/world/grid.js',
   './js/world/land.js',

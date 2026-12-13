@@ -93,6 +93,8 @@ import {
 } from '../js/sim/events.js';
 import { HOLIDAY_KINDS, HOLIDAY_IDS } from '../js/sim/wildkinds.js';
 import { bagDecorKind, isBagDecor } from '../js/sim/bagdecor.js';
+import { winterise, WINTER_PLAN, SNOW, isOpaqueTile } from '../js/render/winterart.js';
+import { getPref, setPref, forgetPrefs, followTheSeason } from '../js/engine/prefs.js';
 import { nextVisitor } from '../js/sim/wildlife.js';
 import {
   drawPresentSheet, drawDecorSheet, drawSnowflakeSheet, drawHolidayAnimalSheet, drawFestiveSheet,
@@ -9677,6 +9679,96 @@ test('bag decorations go down in the city and the sanctuary, and come back out',
   for (const g of [...CITY_GROUPS, ...SANCTUARY_GROUPS]) {
     assert(!g.kinds.some((k) => k.startsWith('bag_')), `${g.id}: none of them is in a build menu`);
   }
+});
+
+test('the winter look: snow on the ground and the roofs, caps on what stands up, nothing else touched', () => {
+  const T = 16;
+  const px = (img, x, y) => [...img.rgba.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4)];
+  const tileOf = (img, c, r) => Buffer.from(img.rgba).subarray(0).filter((_, i) => {
+    const p = i >> 2;
+    const x = p % img.width;
+    const y = (p - x) / img.width;
+    return x >= c * T && x < (c + 1) * T && y >= r * T && y < (r + 1) * T;
+  });
+  const isSnow = (rgba) => SNOW.some((s) => s.every((v, i) => rgba[i] === v));
+
+  const before = decodePng('assets/town_tilemap_packed.png');
+  const town = decodePng('assets/town_tilemap_packed.png');
+  winterise(town.rgba, town.width, town.height, WINTER_PLAN.town);
+
+  // The plain grass tile is all snow now; it was all one green.
+  assert(isOpaqueTile(before.rgba, before.width, 0, 0), 'plain grass is a ground tile');
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) assert(isSnow(px(town, x, y)), `grass at ${x},${y} is snow`);
+  // The middle of a path is earth, and stays earth.
+  assertEqual(tileOf(town, 1, 2), tileOf(before, 1, 2), 'bare earth is left alone');
+  // A roof tile is snow all over, bar its outline; the wall under it is as it was.
+  const roof = tileOf(town, 1, 4);
+  for (let i = 0; i < roof.length; i += 4) {
+    const dark = roof[i] === 0x3f && roof[i + 1] === 0x26 && roof[i + 2] === 0x31;
+    assert(dark || isSnow(roof.subarray(i, i + 4)), 'a roof pixel is outline or snow');
+  }
+  assertEqual(tileOf(town, 1, 6), tileOf(before, 1, 6), 'a wall keeps its colour');
+  // A tree gets a cap and keeps the rest: some snow, but mostly the tree.
+  for (const [c, r] of [[4, 0], [3, 0], [5, 0]]) {
+    const was = tileOf(before, c, r);
+    const now = tileOf(town, c, r);
+    let changed = 0;
+    for (let i = 0; i < now.length; i += 4) {
+      const same = now[i] === was[i] && now[i + 1] === was[i + 1] && now[i + 2] === was[i + 2];
+      assertEqual(now[i + 3], was[i + 3], 'the outline of the shape is unchanged');
+      if (!same) { changed++; assert(isSnow(now.subarray(i, i + 4)), 'what changed, changed to snow'); }
+    }
+    assert(changed > 0 && changed < 80, `tile ${c},${r} has a cap and is still itself (${changed} pixels)`);
+  }
+  // The lower half of the same tree starts with tree, not sky, at its top
+  // edge, so it gets no line of snow across the middle.
+  for (let x = 0; x < T; x++) {
+    for (let y = T; y < T + 3; y++) assertEqual(px(town, 4 * T + x, y), px(before, 4 * T + x, y), 'no cap across the join');
+  }
+  // Tools and such, which no rule names, are byte for byte what they were.
+  assertEqual(tileOf(town, 9, 9), tileOf(before, 9, 9), 'a tool is not snowed on');
+
+  // On the farm sheet the crops, animals and people are untouched.
+  const farmWas = decodePng('assets/tilemap_packed.png');
+  const farm = decodePng('assets/tilemap_packed.png');
+  winterise(farm.rgba, farm.width, farm.height, WINTER_PLAN.farm);
+  for (const [c, r] of [[6, 0], [6, 3], [0, 9], [1, 9], [0, 10], [2, 10]]) {
+    assertEqual(tileOf(farm, c, r), tileOf(farmWas, c, r), `farm tile ${c},${r} is left alone`);
+  }
+  // And the barn's turf roof has no green left on it.
+  const barn = decodePng('assets/barn.png');
+  winterise(barn.rgba, barn.width, barn.height, WINTER_PLAN.barn);
+  for (let i = 0; i < barn.rgba.length; i += 4) {
+    if (barn.rgba[i + 3] === 0) continue;
+    assert(!(barn.rgba[i + 1] > barn.rgba[i] + 20 && barn.rgba[i + 1] > barn.rgba[i + 2] + 20), 'no green on the barn');
+  }
+  for (const name of Object.keys(WINTER_PLAN)) assert(WINTER_PLAN[name].caps && WINTER_PLAN[name].roofs, `${name} has a whole plan`);
+});
+
+test('the snow follows December once each way, and is hers in between', () => {
+  forgetPrefs();
+  setPref('winterLook', false);
+  setPref('winterSeason', null);
+  assertEqual(followTheSeason(false, 2026), false, 'nothing happens in November');
+  assertEqual(getPref('winterLook'), false, 'and there is no snow');
+
+  assertEqual(followTheSeason(true, 2026), true, 'the first look of December turns it on');
+  assertEqual(getPref('winterLook'), true, 'snow');
+  setPref('winterLook', false);
+  assertEqual(followTheSeason(true, 2026), false, 'turned off, it is not turned back on the next day');
+  assertEqual(getPref('winterLook'), false, 'it stays off for the month');
+
+  setPref('winterLook', true);
+  assertEqual(followTheSeason(false, 2027), true, 'January melts it, once');
+  assertEqual(getPref('winterLook'), false, 'no snow');
+  setPref('winterLook', true);
+  assertEqual(followTheSeason(false, 2027), false, 'turned on in the new year, it is left on');
+  assertEqual(getPref('winterLook'), true, 'snow in July if she likes');
+
+  assertEqual(followTheSeason(true, 2027), true, 'and the next December is a new one');
+  setPref('winterLook', false);
+  setPref('winterSeason', null);
+  forgetPrefs();
 });
 
 test('picking up a snowflake through the real queue puts it in the journal and nothing in the bag', () => {
