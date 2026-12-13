@@ -79,6 +79,27 @@ import {
   drawLeafSheet, drawTurkeySheet, LEAVES as LEAF_DESIGNS, TURKEY_COLOURS,
 } from '../tools/make-thanksgiving.mjs';
 import {
+  isChristmasSeason, isChristmas, noteChristmas, presentAt, presentList, spawnPresent, openPresent,
+  snowflakeAt, snowflakeList, dropSnowflake, collectSnowflake, canSnowSettle,
+  PRESENT_INTERVAL, PRESENT_CAP, PRESENT_WRAPS, SNOWFLAKE_INTERVAL, SNOWFLAKE_CAP,
+  HOLIDAY_DECOR, HOLIDAY_DECOR_IDS, SNOWFLAKE_KINDS, SNOWFLAKE_IDS,
+} from '../js/sim/christmas.js';
+import {
+  holidayDecorAt, holidayDecorList, canPlaceHolidayDecor, placeHolidayDecor, isHolidayDecor,
+} from '../js/sim/holidaydecor.js';
+import {
+  recordDecoration, recordSnowflake, decorationCount, snowflakeCount, snowflakesCollected,
+  unwrappedEveryDecoration, foundEverySnowflake, befriendedEveryVisitor,
+} from '../js/sim/events.js';
+import { HOLIDAY_KINDS, HOLIDAY_IDS } from '../js/sim/wildkinds.js';
+import { bagDecorKind, isBagDecor } from '../js/sim/bagdecor.js';
+import { nextVisitor } from '../js/sim/wildlife.js';
+import {
+  drawPresentSheet, drawDecorSheet, drawSnowflakeSheet, drawHolidayAnimalSheet, drawFestiveSheet,
+  drawTreeSheet, BIG_TREES,
+  DECORATIONS as DECOR_DESIGNS, SNOWFLAKES as SNOWFLAKE_DESIGNS, ANIMALS as HOLIDAY_DESIGNS, WRAPS,
+} from '../tools/make-christmas.mjs';
+import {
   WILD_CAP, WILD_STAY, WILD_INTERVAL, WILD_PER_DAY, LEAVE_TIMEOUT, wildOnes, spawnWild, befriend, shoo,
   arrivalsToday, intimidate, fleeRange, triggerRadius,
   hasMet, kindsMet, journalRows as wildJournalRows, reconcileWildlife,
@@ -8322,7 +8343,7 @@ function keyBehind(id) {
   const keys = ['crops', 'eggs', 'produce', 'mushrooms', 'fish', 'flowers',
     'animals', 'hands', 'water', 'barns', 'houses', 'streak',
     'sown', 'tilled', 'watered', 'cleared', 'feedFills', 'waterFills', 'pets', 'earned',
-    'balloons', 'befriended', 'lanterns', 'leaves', 'turkeys'];
+    'balloons', 'befriended', 'lanterns', 'leaves', 'turkeys', 'presents', 'snowflakes', 'visitors'];
   for (const key of keys) {
     const probe = newGame(1);
     // Big enough to clear the top rung of every ladder — the takings ladder
@@ -9049,7 +9070,7 @@ test('the Events tab lists each event with every thing it can turn up', () => {
   const s = farmWithMaterials(9526);
   recordLantern(s, 0);
   const rows = eventRows(s);
-  assertEqual(rows.map((e) => e.id), ['birthday', 'halloween', 'thanksgiving'], 'in calendar order');
+  assertEqual(rows.map((e) => e.id), ['birthday', 'halloween', 'thanksgiving', 'christmas'], 'in calendar order');
   assertEqual(rows[0].shelves[0].items.length, MYTHICALS.length, 'every mythical');
   assertEqual(rows[1].shelves[0].items.length, LANTERN_FACES, 'every face');
   assertEqual(rows[1].shelves[1].items.length, GOURDS.length, 'every gourd');
@@ -9062,7 +9083,9 @@ test('the Events art in the css matches the sheets', () => {
   const css = readFileSync('css/style.css', 'utf8');
   for (const [sheet, file] of [['mythical', 'assets/animals/mythical.png'],
     ['lanterns', 'assets/flora/jackolanterns.png'], ['gourds', 'assets/flora/gourds.png'],
-    ['leaves', 'assets/flora/leaves.png'], ['turkeys', 'assets/animals/turkeys.png']]) {
+    ['leaves', 'assets/flora/leaves.png'], ['turkeys', 'assets/animals/turkeys.png'],
+    ['holidaydecor', 'assets/flora/holidaydecor.png'], ['snowflakes', 'assets/flora/snowflakes.png'],
+    ['holiday', 'assets/animals/holiday.png']]) {
     const m = css.match(new RegExp(`\\.wild-art\\.sheet-${sheet}\\s*\\{[^}]*background-size:\\s*(\\d+)px\\s+(\\d+)px`));
     assert(m, `${sheet} has a background-size`);
     const { w, h } = pngSize(file);
@@ -9422,6 +9445,439 @@ test('the leaf and turkey sheets are exactly what the tool draws', () => {
   assertEqual(pngSize('assets/animals/turkeys.png').h / TILE, TURKEY_IDS.length, 'a row per turkey');
   assertEqual(Object.keys(LEAF_DESIGNS).sort(), [...LEAF_IDS].sort(), 'and a design per tree');
   assertEqual(TURKEY_IDS.map((id) => TURKEY_KINDS[id].row), TURKEY_IDS.map((_, i) => i), 'rows in order, none shared');
+});
+
+// --- December: presents, snowflakes and winter visitors ----------------------
+
+test('the Christmas season is the whole of December, and the 25th is the day', () => {
+  assert(isChristmasSeason('2026-12-01'), 'the first');
+  assert(isChristmasSeason('2026-12-13'), 'the middle');
+  assert(isChristmasSeason('2026-12-25'), 'Christmas itself');
+  assert(isChristmasSeason('2026-12-31'), 'right to the end of the month');
+  assert(!isChristmasSeason('2026-11-30'), 'November is too early');
+  assert(!isChristmasSeason('2027-01-01'), 'January is too late');
+  assert(isChristmas('2026-12-25') && !isChristmas('2026-12-24'), 'only one day is the day');
+
+  const s = farmWithMaterials(9801);
+  assertEqual(noteChristmas(s, '2026-12-13'), { on: true, fresh: true, christmas: false }, 'first look of the day');
+  assertEqual(noteChristmas(s, '2026-12-13').fresh, false, 'opening it twice is not a fresh day');
+  assertEqual(noteChristmas(s, '2026-12-25').christmas, true, 'the 25th is the day');
+  assertEqual(noteChristmas(s, '2027-01-01').on, false, 'and January stops it');
+});
+
+test('presents and snowflakes turn up in December, up to their caps, where she can reach', () => {
+  const s = farmWithMaterials(9802);
+  noteChristmas(s, '2026-06-01');
+  for (let i = 0; i < PRESENT_INTERVAL * 30; i++) tick(s);
+  assertEqual([presentList(s).length, snowflakeList(s).length], [0, 0], 'none of either in June');
+
+  noteChristmas(s, '2026-12-13');
+  for (let i = 0; i < PRESENT_INTERVAL * 200; i++) tick(s);
+  assertEqual(presentList(s).length, PRESENT_CAP, 'presents fill to the cap and stop');
+  assertEqual(snowflakeList(s).length, SNOWFLAKE_CAP, 'and so do snowflakes');
+  for (const p of presentList(s)) assert(p.wrap >= 0 && p.wrap < PRESENT_WRAPS, 'in a paper that is on the sheet');
+  for (const f of snowflakeList(s)) assert(SNOWFLAKE_KINDS[f.kind], `${f.kind} is a real snowflake`);
+  for (const l of [...presentList(s), ...snowflakeList(s)]) {
+    assertEqual(s.grid.getGround(l.x, l.y), GROUND.GRASS, 'on open grass');
+    assert(findPath(s.grid, { x: s.farmer.x, y: s.farmer.y }, { x: l.x, y: l.y }, { actor: 'farmer' }),
+      `the one at ${l.x},${l.y} can be got to`);
+  }
+  const tiles = [...presentList(s), ...snowflakeList(s)].map((l) => `${l.x},${l.y}`);
+  assertEqual(new Set(tiles).size, tiles.length, 'and never two to a tile');
+});
+
+test('nothing lands or grows on a present, a snowflake or a decoration', () => {
+  const s = farmWithMaterials(9803);
+  const y = s.farmer.y;
+  const [a, b, c] = [s.farmer.x + 2, s.farmer.x + 3, s.farmer.x + 4];
+  assert(canSnowSettle(s, a, y), 'open grass he can walk to is fine');
+  spawnPresent(s, a, y, 0);
+  assert(dropSnowflake(s, b, y, 'hexplate'), 'a snowflake lands');
+  assertEqual(dropSnowflake(s, c, y, 'slush'), false, 'something that is no snowflake does not');
+  s.inventory.xmas_snowman = 1;
+  assert(placeHolidayDecor(s, 'xmas_snowman', c, y).ok, 'a snowman is set out');
+
+  for (const x of [a, b, c]) {
+    assertEqual(canSnowSettle(s, x, y), false, 'not two to a tile');
+    assertEqual(canLeafFall(s, x, y), false, 'no leaf on it');
+    assertEqual(canLanternSpawn(s, x, y), false, 'no lantern on it');
+    assertEqual(canBalloonSpawn(s, x, y), false, 'no balloon over it');
+    assertEqual(canSprout(s, x, y), false, 'no weed');
+    assertEqual(canSproutShroom(s, x, y), false, 'no mushroom');
+    assertEqual(canPlaceDecor(s, x, y, 'bush'), false, 'no bought bush');
+    assertEqual(canPlaceGourd(s, x, y), false, 'no gourd set out');
+    assertEqual(canPlaceHolidayDecor(s, x, y), false, 'and no second decoration');
+  }
+});
+
+test('opening a present through the real queue puts a decoration in the bag and the journal', () => {
+  const s = farmWithMaterials(9804);
+  const x = s.farmer.x + 3;
+  const y = s.farmer.y;
+  spawnPresent(s, x, y, 2);
+
+  const spec = taskForTile(s, x, y, 'auto');
+  assertEqual(spec.type, 'open', 'a tap on a present opens it');
+  assertEqual(taskLabel(spec), 'Open a present', 'without saying what is inside');
+  const heard = [];
+  const off = on('present:opened', (e) => heard.push(e));
+  addTask(s, spec);
+  runQueue(s);
+  off();
+
+  assertEqual(presentAt(s, x, y), null, 'the present is gone');
+  assertEqual(heard.length, 1, 'she is told, once');
+  const got = heard[0].id;
+  assert(HOLIDAY_DECOR[got], `${got} is a real decoration`);
+  assertEqual(heard[0], { id: got, name: HOLIDAY_DECOR[got].name, first: true }, 'and that it is new');
+  assertEqual(countItem(s, got), 1, 'it is in the bag');
+  assertEqual(decorationCount(s, got), 1, 'and in the journal');
+  assertEqual(count(s, 'presents'), 1, 'and it counted toward the ladder');
+  assert(!sellList(s).some((r) => r.id === got), 'but it is not for sale');
+  assert(!sell(s, got, 1).ok, 'however it is asked');
+});
+
+test('a present holds one she has not had, until she has had them all', () => {
+  const s = farmWithMaterials(9805);
+  const x = s.farmer.x + 2;
+  const y = s.farmer.y;
+  const had = {};
+  for (let i = 0; i < HOLIDAY_DECOR_IDS.length; i++) {
+    spawnPresent(s, x, y, 0);
+    const [id] = Object.keys(openPresent(s, x, y, had));
+    assert(!had[id], `${id} is a new one`);
+    had[id] = 1;
+  }
+  assertEqual(Object.keys(had).sort(), [...HOLIDAY_DECOR_IDS].sort(), 'a dozen presents is one of each');
+  assertEqual(openPresent(s, x, y, had), null, 'and there is nothing in a present that is not there');
+
+  const seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    spawnPresent(s, x, y, 0);
+    seen.add(Object.keys(openPresent(s, x, y, had))[0]);
+  }
+  assertEqual(seen.size, HOLIDAY_DECOR_IDS.length, 'after that any of them may come again');
+});
+
+test('a holiday decoration is set out from the bag and picked back up whole', () => {
+  const s = farmWithMaterials(9806);
+  const x = s.farmer.x + 2;
+  const y = s.farmer.y;
+  assert(isHolidayDecor('xmas_wreath') && !isHolidayDecor('pumpkin'), 'a wreath is one, a pumpkin is not');
+  assert(!placeHolidayDecor(s, 'xmas_wreath', x, y).ok, 'not one she does not have');
+  s.inventory.xmas_wreath = 2;
+  assert(!placeHolidayDecor(s, 'pumpkin', x, y).ok, 'a pumpkin is not a holiday decoration');
+  assert(placeHolidayDecor(s, 'xmas_wreath', x, y).ok, 'a wreath goes down');
+  assertEqual(countItem(s, 'xmas_wreath'), 1, 'and leaves the bag');
+  assertEqual(holidayDecorAt(s, x, y), 'xmas_wreath', 'it is on the farm');
+  assert(!placeHolidayDecor(s, 'xmas_wreath', x, y).ok, 'not two to a tile');
+  assert(s.grid.isWalkable(x, y, 'farmer'), 'and it is in nobody\'s way');
+
+  const road = { x: s.farmer.x, y: s.farmer.y + 2 };
+  s.grid.setGround(road.x, road.y, GROUND.DIRT);
+  assert(canPlaceHolidayDecor(s, road.x, road.y), 'a path will do, like a gourd');
+
+  const back = deserialize(JSON.parse(JSON.stringify(serialize(s))));
+  assertEqual(holidayDecorList(back), [{ x, y, type: 'xmas_wreath' }], 'it survives a save');
+
+  assertEqual(taskForTile(s, x, y, 'auto'), null, 'a stray tap does not take it away');
+  const spec = taskForTile(s, x, y, 'clear');
+  assertEqual(taskLabel(spec), 'Pick up the wreath', 'the clear tool picks it up');
+  addTask(s, spec);
+  runQueue(s);
+  assertEqual(holidayDecorAt(s, x, y), null, 'it is off the farm');
+  assertEqual(countItem(s, 'xmas_wreath'), 2, 'and back in the bag');
+  assertEqual(count(s, 'cleared'), 0, 'which is not clearing land');
+
+  const odd = JSON.parse(JSON.stringify(serialize(s)));
+  odd.holidayDecor = { [`${x},${y}`]: 'xmas_inflatable' };
+  assertEqual(holidayDecorList(deserialize(odd)), [], 'one that no longer exists is swept on load');
+});
+
+test('the grand tree stands on two tiles, and either of them is the tree', () => {
+  const s = farmWithMaterials(9816);
+  const x = s.farmer.x + 2;
+  const y = s.farmer.y;
+  s.inventory.xmas_grandtree = 1;
+  s.inventory.xmas_talltree = 1;
+  s.inventory.xmas_holly = 1;
+
+  placeHolidayDecor(s, 'xmas_holly', x + 1, y);
+  assert(canPlaceHolidayDecor(s, x, y), 'the left tile alone is free');
+  assert(!canPlaceHolidayDecor(s, x, y, 'xmas_grandtree'), 'but the tree needs the one beside it too');
+  assert(!placeHolidayDecor(s, 'xmas_grandtree', x, y).ok, 'so it will not go down');
+  assertEqual(countItem(s, 'xmas_grandtree'), 1, 'and stays in the bag');
+  addTask(s, taskForTile(s, x + 1, y, 'clear'));
+  runQueue(s);
+
+  assert(placeHolidayDecor(s, 'xmas_grandtree', x, y).ok, 'with both tiles free it does');
+  assertEqual([holidayDecorAt(s, x, y), holidayDecorAt(s, x + 1, y)], ['xmas_grandtree', 'xmas_grandtree'], 'both tiles are the tree');
+  assertEqual(holidayDecorList(s), [{ x, y, type: 'xmas_grandtree' }], 'but it is one tree, drawn once');
+  for (const tx of [x, x + 1]) {
+    assertEqual(canSnowSettle(s, tx, y), false, 'nothing lands on either half');
+    assertEqual(canPlaceHolidayDecor(s, tx, y), false, 'and nothing else is set out there');
+  }
+  assert(!placeHolidayDecor(s, 'xmas_talltree', x + 1, y).ok, 'not even the tall tree, which is one tile wide');
+  assert(placeHolidayDecor(s, 'xmas_talltree', x + 2, y).ok, 'which goes beside it');
+
+  const back = deserialize(JSON.parse(JSON.stringify(serialize(s))));
+  assertEqual(holidayDecorAt(back, x + 1, y), 'xmas_grandtree', 'it survives a save, both halves');
+
+  const spec = taskForTile(s, x + 1, y, 'clear');
+  assertEqual(taskLabel(spec), 'Pick up the grand Christmas tree', 'a tap on the right half picks up the tree');
+  addTask(s, spec);
+  runQueue(s);
+  assertEqual([holidayDecorAt(s, x, y), holidayDecorAt(s, x + 1, y)], [null, null], 'both tiles are clear');
+  assertEqual(countItem(s, 'xmas_grandtree'), 1, 'and one tree is back in the bag');
+
+  const torn = JSON.parse(JSON.stringify(serialize(back)));
+  delete torn.holidayDecor[`${x},${y}`];
+  assertEqual(holidayDecorAt(deserialize(torn), x + 1, y), null, 'half a tree with no tree is swept on load');
+});
+
+test('bag decorations go down in the city and the sanctuary, and come back out', () => {
+  const s = cityFarm(9817);
+  s.inventory.xmas_snowman = 1;
+  s.inventory.xmas_grandtree = 1;
+  s.inventory.pumpkin = 1;
+  const money = s.money;
+  for (const id of [...HOLIDAY_DECOR_IDS, ...GOURDS]) assert(isBagDecor(id), `${id} can be set out`);
+  assert(!isBagDecor('carrot'), 'a carrot cannot');
+
+  assert(!cityBuild(s, bagDecorKind('xmas_wreath'), 4, 4).ok, 'not one she does not have');
+  assert(cityBuild(s, bagDecorKind('xmas_snowman'), 4, 4).ok, 'a snowman goes down in the city');
+  assertEqual([countItem(s, 'xmas_snowman'), s.money], [0, money], 'for the snowman, not for money');
+  assert(!cityBuild(s, 'lamp', 4, 4).ok, 'and a lamp will not go on top of it');
+
+  assert(cityBuild(s, 'road', 9, 4).ok, 'a road');
+  assert(!cityBuild(s, bagDecorKind('xmas_grandtree'), 8, 4).ok, 'the grand tree will not stand half in it');
+  assertEqual(countItem(s, 'xmas_grandtree'), 1, 'and stays in the bag');
+  assert(cityBuild(s, bagDecorKind('xmas_grandtree'), 6, 6).ok, 'on open ground it goes down');
+  const tree = s.city.pieces.find((p) => p.kind === bagDecorKind('xmas_grandtree'));
+  assertEqual([tree.w, tree.h], [2, 1], 'two tiles wide');
+
+  const back = deserialize(JSON.parse(JSON.stringify(serialize(s))));
+  assertEqual(back.city.pieces.filter((p) => p.kind.startsWith('bag_')).length, 2, 'both survive a save');
+
+  const lifted = cityDemolish(s, 7, 6);
+  assertEqual(lifted.gained, { xmas_grandtree: 1 }, 'taking it down by its right half hands it back');
+  assertEqual([countItem(s, 'xmas_grandtree'), lifted.refund], [1, 0], 'into the bag, for no money');
+
+  const place = s.sanctuary;
+  assert(cityBuild(s, bagDecorKind('pumpkin'), 3, 3, undefined, place).ok, 'a pumpkin goes down in the sanctuary');
+  assertEqual(countItem(s, 'pumpkin'), 0, 'out of the bag');
+  const seeds = cityDemolish(s, 3, 3, place).gained;
+  assertEqual(Object.keys(seeds), ['pumpkin_seed'], 'and comes back as seed, as on the farm');
+  assert(seeds.pumpkin_seed >= DECOR_SEEDS.lo && seeds.pumpkin_seed <= DECOR_SEEDS.hi, 'a handful');
+  assertEqual(countItem(s, 'pumpkin_seed'), seeds.pumpkin_seed, 'in the bag');
+
+  const pen = sanctuaryFarm(9818);
+  pen.inventory.xmas_snowman = 1;
+  assert(!cityBuild(pen, bagDecorKind('xmas_snowman'), 7, 7, undefined, pen.sanctuary).ok, 'none inside an enclosure');
+  for (const g of [...CITY_GROUPS, ...SANCTUARY_GROUPS]) {
+    assert(!g.kinds.some((k) => k.startsWith('bag_')), `${g.id}: none of them is in a build menu`);
+  }
+});
+
+test('picking up a snowflake through the real queue puts it in the journal and nothing in the bag', () => {
+  const s = farmWithMaterials(9807);
+  const x = s.farmer.x + 3;
+  const y = s.farmer.y;
+  dropSnowflake(s, x, y, 'stellardendrite');
+
+  const spec = taskForTile(s, x, y, 'auto');
+  assertEqual(spec.type, 'snowflake', 'a tap on a snowflake picks it up');
+  assertEqual(taskLabel(spec), 'Pick up a stellar dendrite snowflake', 'and says which');
+  const before = JSON.stringify(s.inventory);
+  const heard = [];
+  const off = on('snowflake:collected', (e) => heard.push(e));
+  addTask(s, spec);
+  runQueue(s);
+  dropSnowflake(s, x, y, 'stellardendrite');
+  addTask(s, taskForTile(s, x, y, 'auto'));
+  runQueue(s);
+  off();
+
+  assertEqual(snowflakeAt(s, x, y), null, 'the snowflake is gone');
+  assertEqual(JSON.stringify(s.inventory), before, 'the bag is as it was');
+  assertEqual(snowflakeCount(s, 'stellardendrite'), 2, 'both are in the journal');
+  assertEqual(snowflakesCollected(s), 2, 'two in all');
+  assertEqual(count(s, 'snowflakes'), 2, 'and both counted toward the ladder');
+  assertEqual(heard.map((e) => e.first), [true, false], 'only the first is a new find');
+});
+
+test('every kind of snowflake falls sooner or later', () => {
+  const s = farmWithMaterials(9808);
+  noteChristmas(s, '2026-12-13');
+  const seen = new Set();
+  for (let i = 0; i < SNOWFLAKE_INTERVAL * 600 && seen.size < SNOWFLAKE_IDS.length; i++) {
+    tick(s);
+    for (const f of snowflakeList(s)) { seen.add(f.kind); collectSnowflake(s, f.x, f.y); }
+  }
+  assertEqual([...seen].sort(), [...SNOWFLAKE_IDS].sort(), 'all twelve');
+});
+
+test('the Christmas awards: three ladders and four collections', () => {
+  const s = farmWithMaterials(9809);
+  for (const id of HOLIDAY_DECOR_IDS.slice(1)) recordDecoration(s, id);
+  for (const id of SNOWFLAKE_IDS.slice(1)) recordSnowflake(s, id);
+  checkAchievements(s);
+  assert(!unwrappedEveryDecoration(s) && !isEarned(s, 'deck_the_halls'), 'eleven decorations is not all');
+  assert(!foundEverySnowflake(s) && !isEarned(s, 'no_two_alike'), 'eleven snowflakes is not all');
+  recordDecoration(s, HOLIDAY_DECOR_IDS[0]);
+  recordSnowflake(s, SNOWFLAKE_IDS[0]);
+  checkAchievements(s);
+  assert(isEarned(s, 'deck_the_halls'), 'one of every decoration');
+  assert(isEarned(s, 'no_two_alike') && !isEarned(s, 'let_it_snow'), 'one of every snowflake, but not five');
+  for (const id of SNOWFLAKE_IDS) for (let i = 0; i < 4; i++) recordSnowflake(s, id);
+  checkAchievements(s);
+  assert(isEarned(s, 'let_it_snow'), 'five of every snowflake');
+  assertEqual([recordDecoration(s, 'pumpkin'), recordSnowflake(s, 'slush')], [0, 0], 'and neither counts what it is not');
+
+  const rungs = [['presents', 10, 'unwrapping_party'], ['presents', 100, 'christmas_morning'],
+    ['snowflakes', 10, 'catching_snowflakes'], ['snowflakes', 100, 'blizzard'],
+    ['visitors', 1, 'winter_visitor'], ['visitors', 10, 'north_pole_regular']];
+  for (const [key, n, id] of rungs) {
+    const probe = newGame(1);
+    probe.achievements = { earned: {}, counts: { [key]: n } };
+    checkAchievements(probe);
+    assert(isEarned(probe, id), `${id} at ${n} ${key}`);
+  }
+});
+
+test('December survives a save, and a farm from before it loads without any', () => {
+  const s = farmWithMaterials(9810);
+  noteChristmas(s, '2026-12-13');
+  spawnPresent(s, s.farmer.x + 1, s.farmer.y, 5);
+  dropSnowflake(s, s.farmer.x + 2, s.farmer.y, 'rimed');
+  recordSnowflake(s, 'needles');
+  recordDecoration(s, 'xmas_bells');
+  const back = deserialize(JSON.parse(JSON.stringify(serialize(s))));
+  assertEqual(presentAt(back, s.farmer.x + 1, s.farmer.y), { wrap: 5 }, 'the present is still there');
+  assertEqual(snowflakeAt(back, s.farmer.x + 2, s.farmer.y), { kind: 'rimed' }, 'and the snowflake');
+  assertEqual([snowflakeCount(back, 'needles'), decorationCount(back, 'xmas_bells')], [1, 1], 'and the journal remembers');
+  assertEqual(noteChristmas(back, '2027-01-01').on, false, 'January stops them coming');
+  assertEqual(presentAt(back, s.farmer.x + 1, s.farmer.y), { wrap: 5 }, 'but nothing tidies away what came');
+
+  const old = JSON.parse(JSON.stringify(serialize(s)));
+  for (const key of ['presents', 'snowflakes', 'christmas', 'holidayDecor']) delete old[key];
+  delete old.events.christmas;
+  const loaded = deserialize(old);
+  assertEqual([presentList(loaded), snowflakeList(loaded), holidayDecorList(loaded)], [[], [], []], 'a farm from before December has none');
+  assertEqual(snowflakesCollected(loaded), 0, 'and an empty shelf');
+  assertEqual(noteChristmas(loaded, '2026-12-01').on, true, 'and December still comes');
+
+  const odd = JSON.parse(JSON.stringify(serialize(s)));
+  odd.snowflakes = { [`${s.farmer.x + 2},${s.farmer.y}`]: { kind: 'slush' } };
+  assertEqual(snowflakeList(deserialize(odd)), [], 'a snowflake of no kind is swept on load');
+});
+
+test('every winter visitor is a real animal kind that nothing rolls for', () => {
+  for (const [id, k] of Object.entries(HOLIDAY_KINDS)) {
+    assert(ANIMALS[id] && ANIMALS[id].wild, `${id} is an animal, and a wild one`);
+    assertEqual(k.sheet, 'holiday', `${id} is on the holiday sheet`);
+    assert(HOLIDAY_DESIGNS[id], `${id} has been drawn`);
+    assert(!WILD_KINDS[id] && !TURKEY_KINDS[id], `${id} is in no other table`);
+  }
+  assertEqual(Object.values(HOLIDAY_KINDS).map((k) => k.row), HOLIDAY_IDS.map((_, i) => i), 'a row each, in order');
+  const s = quietFarm(9811);
+  for (let i = 0; i < 2000; i++) assert(!HOLIDAY_KINDS[rollKind(s)], 'chance never sends one');
+});
+
+test('one winter visitor a day turns up in December, and none outside it', () => {
+  const s = quietFarm(9812);
+  const visitors = () => s.animals.filter((a) => HOLIDAY_KINDS[a.type]);
+
+  noteChristmas(s, '2026-11-30');
+  for (let i = 0; i < TURKEY_RETRY * 20; i++) tick(s);
+  assertEqual(visitors().length, 0, 'none in November');
+
+  noteChristmas(s, '2026-12-13');
+  for (let i = 0; i < TURKEY_RETRY * 3; i++) tick(s);
+  assertEqual(visitors().length, 1, 'the day brings one, straight away');
+  assert(visitors()[0].wild, 'and it is wild');
+  noteChristmas(s, '2026-12-13');
+  for (let i = 0; i < TURKEY_RETRY * 3; i++) tick(s);
+  assertEqual(visitors().length, 1, 'opening the game again the same day brings no second');
+  noteChristmas(s, '2026-12-14');
+  for (let i = 0; i < TURKEY_RETRY * 3; i++) tick(s);
+  assertEqual(visitors().length, 2, 'the next day brings the next');
+
+  const late = quietFarm(9813);
+  noteChristmas(late, '2026-12-31');
+  late.christmas.visitorDue = true;
+  noteChristmas(late, '2027-01-01');
+  for (let i = 0; i < TURKEY_RETRY * 3; i++) tick(late);
+  assertEqual(late.animals.filter((a) => HOLIDAY_KINDS[a.type]).length, 0, 'one still owed when the month ends never comes');
+});
+
+test('a winter visitor is won over like any wild animal, and counts as one', () => {
+  const s = quietFarm(9814);
+  const a = spawnWild(s, 'penguin', s.farmer.x + 2, s.farmer.y);
+  assert(a && a.wild, 'it can be put down');
+  let res;
+  let fusses = 0;
+  while (a.wild && fusses < 20) { letSettle(s, a); res = befriend(s, a); fusses++; }
+  assertEqual(fusses, HOLIDAY_KINDS.penguin.tame, 'as many fusses as its kind asks');
+  assert(res.befriended && !a.wild, 'and then it stays');
+  assertEqual([count(s, 'visitors'), count(s, 'befriended'), count(s, 'turkeys')], [1, 1, 0], 'counted as a visitor and a wild animal, not a turkey');
+  assert(isEarned(s, 'winter_visitor'), 'the first earns its award');
+  assertEqual(kindsMet(s), 0, 'but it is not on the wildlife tab');
+
+  s.wildJournal = {};
+  for (const id of HOLIDAY_IDS.slice(1)) s.wildJournal[id] = { met: 1, befriended: 1 };
+  for (let i = 0; i < 50; i++) assertEqual(nextVisitor(s), HOLIDAY_IDS[0], 'the day\'s visitor is the one she is missing');
+  assert(!befriendedEveryVisitor(s), 'seven of eight is not all');
+  s.wildJournal[HOLIDAY_IDS[0]] = { met: 1, befriended: 1 };
+  checkAchievements(s);
+  assert(isEarned(s, 'winter_wonderland'), 'all eight is');
+});
+
+test('the Christmas shelves list every decoration, snowflake and visitor', () => {
+  const s = quietFarm(9815);
+  recordDecoration(s, 'xmas_holly');
+  recordSnowflake(s, 'triangular');
+  s.wildJournal = { robin: { met: 2, befriended: 1 } };
+  const section = eventRows(s).find((e) => e.id === 'christmas');
+  const [decor, flakes, visitors] = section.shelves;
+  assertEqual(decor.items.map((i) => i.id), HOLIDAY_DECOR_IDS, 'every decoration, in sheet order');
+  const small = decor.items.filter((i) => i.big == null);
+  assertEqual(small.map((i) => i.col), small.map((_, i) => i), 'each one-tile one on its own column');
+  assertEqual(decor.items.filter((i) => i.big != null).map((i) => [i.id, i.big]),
+    [['xmas_talltree', 0], ['xmas_grandtree', 1]], 'and the two big trees on their own sheet');
+  assertEqual(decor.items.find((i) => i.id === 'xmas_holly').count, 1, 'with what has been unwrapped');
+  assertEqual(flakes.items.map((i) => i.id), SNOWFLAKE_IDS, 'every snowflake, in sheet order');
+  assertEqual(flakes.items.find((i) => i.id === 'triangular').count, 1, 'with what has been found');
+  assertEqual(visitors.items.map((i) => i.id), HOLIDAY_IDS, 'every visitor');
+  const robin = visitors.items.find((i) => i.id === 'robin');
+  assertEqual([robin.count, robin.befriended], [2, 1], 'shown once met, with its friends counted');
+  for (const id of HOLIDAY_DECOR_IDS) assertEqual(ITEMS[id].name, HOLIDAY_DECOR[id].name, `${id} is in the bag under its own name`);
+});
+
+test('the Christmas sheets are exactly what the tool draws', () => {
+  for (const [file, want] of [['assets/flora/presents.png', drawPresentSheet()],
+    ['assets/flora/holidaydecor.png', drawDecorSheet()],
+    ['assets/flora/snowflakes.png', drawSnowflakeSheet()],
+    ['assets/animals/holiday.png', drawHolidayAnimalSheet()],
+    ['assets/animals/festive.png', drawFestiveSheet()]]) {
+    const got = decodePng(file);
+    assertEqual([got.width, got.height], [want.width, want.height], `${file} size`);
+    assert(Buffer.from(got.rgba).equals(want.rgba), `${file} pixels`);
+  }
+  assertEqual(WRAPS.length, PRESENT_WRAPS, 'a paper per column');
+  assertEqual([...Object.keys(DECOR_DESIGNS), ...Object.keys(BIG_TREES)].sort(), [...HOLIDAY_DECOR_IDS].sort(),
+    'a design per decoration');
+  const trees = decodePng('assets/flora/holidaytrees.png');
+  const drawn = drawTreeSheet();
+  assertEqual([trees.width, trees.height], [drawn.width, drawn.height], 'the big trees: size');
+  assert(Buffer.from(trees.rgba).equals(drawn.rgba), 'the big trees: pixels');
+  // The journal shows each tree's 32px cell in a 48px slot, so the css names
+  // the sheet at one and a half times.
+  const css = readFileSync('css/style.css', 'utf8');
+  const m = css.match(/\.wild-art\.sheet-holidaytrees\s*\{[^}]*background-size:\s*(\d+)px\s+(\d+)px/);
+  assertEqual([+m[1], +m[2]], [trees.width * 1.5, trees.height * 1.5], 'and the css agrees with it');
+  assertEqual(Object.keys(SNOWFLAKE_DESIGNS).sort(), [...SNOWFLAKE_IDS].sort(), 'a design per snowflake');
+  assertEqual(Object.keys(HOLIDAY_DESIGNS).sort(), [...HOLIDAY_IDS].sort(), 'a design per visitor');
 });
 
 // --- wild animals -------------------------------------------------------

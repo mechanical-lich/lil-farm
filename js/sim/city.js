@@ -30,6 +30,7 @@ import { CITY_W, CITY_H } from '../config.js';
 import { emitUnlessSuspended } from '../engine/events.js';
 import { LINES, MACHINE_PRICE } from './factory.js';
 import { plotIndex, plotIndexFor, middlePlot } from '../world/land.js';
+import { removeItem, addItems } from './inventory.js';
 
 /** The ground a city tile can have. Numeric because it is stored per tile. */
 export const CITY_GROUND = {
@@ -419,6 +420,9 @@ export function cityBuild(state, kind, x, y, size, city = state.city) {
 
   const cost = cityCost(kind, size);
   if (state.money < cost) return { ok: false, reason: `that costs $${cost}` };
+  // A decoration out of the bag is paid for with the thing itself rather than
+  // with money — see sim/bagdecor.js.
+  if (def.item && !removeItem(state, def.item, 1)) return { ok: false, reason: 'none in the bag' };
 
   state.money -= cost;
   let piece = null;
@@ -545,13 +549,22 @@ export function cityStructureAt(city, x, y) {
  * Takes down whatever is on this tile and hands back part of what it cost.
  * A building goes in one piece, whichever of its tiles was tapped.
  *
- * @returns {{ok: boolean, kind?: string, refund?: number}}
+ * Something that came out of the bag goes back into it instead — `gained` is
+ * what went in, as a task's is on the farm.
+ *
+ * @returns {{ok: boolean, kind?: string, refund?: number, gained?: Record<string, number>}}
  */
 export function cityDemolish(state, x, y, city = state.city) {
   const found = cityStructureAt(city, x, y);
   if (!found) return { ok: false };
+  let gained = null;
   if (found.piece) {
     city.pieces = city.pieces.filter((p) => p !== found.piece);
+    const lift = cityDef(found.kind)?.lift;
+    if (lift) {
+      gained = lift(state);
+      addItems(state, gained);
+    }
   } else {
     setCityGround(city, x, y, CITY_GROUND.GRASS);
   }
@@ -561,7 +574,7 @@ export function cityDemolish(state, x, y, city = state.city) {
     emitUnlessSuspended('money:changed', { delta: found.refund });
   }
   emitUnlessSuspended('city:changed', { x, y });
-  return { ok: true, kind: found.kind, refund: found.refund };
+  return { ok: true, kind: found.kind, refund: found.refund, ...(gained ? { gained } : {}) };
 }
 
 /** How much has been sunk into the city, at today's prices. */

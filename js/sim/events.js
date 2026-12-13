@@ -13,6 +13,9 @@
 //              see sim/thanksgiving.js. The turkeys are read straight off the
 //              wildlife journal, which already records every wild thing met,
 //              rather than counted a second time here.
+//   christmas  the decorations unwrapped, the snowflakes picked up, and the
+//              winter visitors met and won over — see sim/christmas.js. The
+//              visitors are read off the wildlife journal, like the turkeys.
 //
 // Recorded from farmer.js as the work lands, which keeps this file free of
 // imports from the modules that do the work, so there is no cycle: this reads
@@ -29,13 +32,17 @@ import { GOURDS, CROPS } from './crops.js';
 import { MYTHICALS } from './balloons.js';
 import { LANTERN_NAMES } from './lanterns.js';
 import { LEAF_IDS, LEAF_KINDS } from './thanksgiving.js';
-import { TURKEY_IDS, TURKEY_KINDS } from './wildkinds.js';
+import { TURKEY_IDS, TURKEY_KINDS, HOLIDAY_IDS, HOLIDAY_KINDS } from './wildkinds.js';
+import {
+  HOLIDAY_DECOR, HOLIDAY_DECOR_IDS, HOLIDAY_DECOR_SMALL_IDS, HOLIDAY_DECOR_BIG_IDS, SNOWFLAKE_KINDS, SNOWFLAKE_IDS,
+} from './holidaykinds.js';
 
 export function newEventRecord() {
   return {
     birthday: { mythicals: {} },
     halloween: { lanterns: {}, gourds: {} },
     thanksgiving: { leaves: {} },
+    christmas: { decorations: {}, snowflakes: {} },
     // Whether the one-off birthday backfill has run; see backfillBirthday. A
     // brand-new farm has nothing to backfill, so it starts done; a save from
     // before this record existed is loaded with it unset (see state.js).
@@ -49,6 +56,7 @@ function record(state) {
   rec.birthday = { ...fresh.birthday, ...rec.birthday };
   rec.halloween = { ...fresh.halloween, ...rec.halloween };
   rec.thanksgiving = { ...fresh.thanksgiving, ...rec.thanksgiving };
+  rec.christmas = { ...fresh.christmas, ...rec.christmas };
   return rec;
 }
 
@@ -80,6 +88,28 @@ export function recordLeaf(state, kind) {
   const leaves = record(state).thanksgiving.leaves;
   add(leaves, kind);
   return leaves[kind];
+}
+
+/**
+ * A decoration came out of a present. Anything that isn't one is ignored.
+ * @returns {number} how many of it she has unwrapped now
+ */
+export function recordDecoration(state, id) {
+  if (!HOLIDAY_DECOR[id]) return 0;
+  const map = record(state).christmas.decorations;
+  add(map, id);
+  return map[id];
+}
+
+/**
+ * A snowflake was picked up. Anything that isn't a real form is ignored.
+ * @returns {number} how many of that form she has now
+ */
+export function recordSnowflake(state, kind) {
+  if (!SNOWFLAKE_KINDS[kind]) return 0;
+  const map = record(state).christmas.snowflakes;
+  add(map, kind);
+  return map[kind];
 }
 
 /**
@@ -128,6 +158,38 @@ export function leavesCollected(state) {
 export function turkeyRecord(state, id) {
   const entry = (state.wildJournal || {})[id] || {};
   return { met: entry.met || 0, befriended: entry.befriended || 0 };
+}
+
+export function decorationCount(state, id) { return record(state).christmas.decorations[id] || 0; }
+export function snowflakeCount(state, kind) { return record(state).christmas.snowflakes[kind] || 0; }
+
+/** Every decoration ever unwrapped, by id — what openPresent is handed. */
+export function decorationsUnwrapped(state) { return record(state).christmas.decorations; }
+
+/** Every snowflake ever picked up, of any form. */
+export function snowflakesCollected(state) {
+  return SNOWFLAKE_IDS.reduce((n, id) => n + snowflakeCount(state, id), 0);
+}
+
+/** How many of this winter visitor have been met, and how many won over. */
+export function visitorRecord(state, id) {
+  const entry = (state.wildJournal || {})[id] || {};
+  return { met: entry.met || 0, befriended: entry.befriended || 0 };
+}
+
+/** True once every decoration has come out of a present at least once. */
+export function unwrappedEveryDecoration(state) {
+  return HOLIDAY_DECOR_IDS.every((id) => decorationCount(state, id) > 0);
+}
+
+/** True once a snowflake of every form has been picked up — `each` of every one. */
+export function foundEverySnowflake(state, each = 1) {
+  return SNOWFLAKE_IDS.every((id) => snowflakeCount(state, id) >= each);
+}
+
+/** True once a winter visitor of every kind has been won over. */
+export function befriendedEveryVisitor(state) {
+  return HOLIDAY_IDS.every((id) => visitorRecord(state, id).befriended > 0);
 }
 
 /** True once a leaf off every tree has been picked up — `each` of every one. */
@@ -210,6 +272,41 @@ export function eventRows(state) {
           items: TURKEY_IDS.map((id) => {
             const { met, befriended } = turkeyRecord(state, id);
             return { id, row: TURKEY_KINDS[id].row, name: TURKEY_KINDS[id].name, count: met, befriended };
+          }),
+        },
+      ],
+    },
+    {
+      id: 'christmas',
+      name: 'Christmas',
+      icon: '🎄',
+      shelves: [
+        {
+          id: 'decorations',
+          name: 'Decorations unwrapped',
+          // `col` is where a one-tile one is on the row sheet. The two big
+          // trees are not on it; `big` is which of them it is, on theirs.
+          items: HOLIDAY_DECOR_IDS.map((id) => ({
+            id, name: HOLIDAY_DECOR[id].name, count: decorationCount(state, id),
+            ...(HOLIDAY_DECOR_BIG_IDS.includes(id)
+              ? { big: HOLIDAY_DECOR_BIG_IDS.indexOf(id) }
+              : { col: HOLIDAY_DECOR_SMALL_IDS.indexOf(id) }),
+          })),
+        },
+        {
+          id: 'snowflakes',
+          name: 'Snowflakes collected',
+          items: SNOWFLAKE_IDS.map((id, col) => ({
+            id, col, name: SNOWFLAKE_KINDS[id].name, count: snowflakeCount(state, id),
+          })),
+        },
+        {
+          // Shown once met, with a heart for friends: the turkeys' shelf.
+          id: 'visitors',
+          name: 'Winter visitors',
+          items: HOLIDAY_IDS.map((id) => {
+            const { met, befriended } = visitorRecord(state, id);
+            return { id, row: HOLIDAY_KINDS[id].row, name: HOLIDAY_KINDS[id].name, count: met, befriended };
           }),
         },
       ],

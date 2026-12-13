@@ -83,6 +83,8 @@ export function canSprout(state, x, y) {
   if ((state.lanterns || {})[`${x},${y}`]) return false;
   if ((state.gourdDecor || {})[`${x},${y}`]) return false;   // nor a gourd set out
   if ((state.leaves || {})[`${x},${y}`]) return false;       // nor a fallen leaf (see sim/thanksgiving.js)
+  // Nor a present, a snowflake or a holiday decoration (see sim/christmas.js).
+  if ((state.presents || {})[`${x},${y}`] || (state.snowflakes || {})[`${x},${y}`] || (state.holidayDecor || {})[`${x},${y}`]) return false;
   // Not underfoot: sprouting on top of the farmer or an animal looks wrong even
   // though weeds don't block anyone.
   if (state.farmer.x === x && state.farmer.y === y) return false;

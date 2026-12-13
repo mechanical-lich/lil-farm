@@ -138,6 +138,26 @@ export function initSettingsPanel(state, { serialize, autosaver, onMessage } = {
   });
   showLabels();
 
+  // Santa and the elves, through December. Hers to turn off: the outfits are
+  // the one part of an event that changes how her own farmer looks. Nothing
+  // to tell anybody — the renderer asks every frame.
+  const outfitsBtn = document.getElementById('settings-outfits');
+  const showOutfits = () => {
+    const on = getPref('holidayOutfits');
+    outfitsBtn.textContent = on ? 'Holiday outfits: on' : 'Holiday outfits: off';
+    outfitsBtn.classList.toggle('on', on);
+  };
+  outfitsBtn.addEventListener('click', () => {
+    const next = !getPref('holidayOutfits');
+    setPref('holidayOutfits', next);
+    showOutfits();
+    emit('prefs:changed', 'holidayOutfits');
+    onMessage?.(next
+      ? 'The farmer and helpers will dress up for the holidays'
+      : 'The farmer and helpers will stay in their everyday clothes');
+  });
+  showOutfits();
+
   document.getElementById('settings-give').addEventListener('click', () => {
     for (const [id, qty] of Object.entries(START_INVENTORY)) addItem(state, id, qty);
     state.money += 1000;

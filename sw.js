@@ -8,7 +8,7 @@
 // ⚠ Bump CACHE_VERSION on every deploy. Assets are served cache-first, so
 // without a bump a returning player keeps the old build indefinitely.
 
-const CACHE_VERSION = 'lil-farm-v69';
+const CACHE_VERSION = 'lil-farm-v70';
 
 const SHELL = [
   './',
@@ -23,6 +23,12 @@ const SHELL = [
   './assets/flora/jackolanterns.png',
   './assets/flora/leaves.png',
   './assets/animals/turkeys.png',
+  './assets/flora/presents.png',
+  './assets/flora/holidaydecor.png',
+  './assets/flora/snowflakes.png',
+  './assets/animals/holiday.png',
+  './assets/animals/festive.png',
+  './assets/flora/holidaytrees.png',
   './assets/flora/flowers.png',
   './assets/decorations.png',
   './assets/animals/aquatic.png',
@@ -72,6 +78,10 @@ const SHELL = [
   './js/sim/mushrooms.js',
   './js/sim/lanterns.js',
   './js/sim/thanksgiving.js',
+  './js/sim/christmas.js',
+  './js/sim/holidaykinds.js',
+  './js/sim/holidaydecor.js',
+  './js/sim/bagdecor.js',
   './js/sim/gourddecor.js',
   './js/sim/events.js',
   './js/sim/market.js',

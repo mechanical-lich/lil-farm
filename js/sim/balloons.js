@@ -156,6 +156,10 @@ export function canBalloonSpawn(state, x, y) {
   if ((state.lanterns || {})[balloonKey(x, y)]) return false;   // a jack-o'-lantern; see sim/lanterns.js
   if ((state.gourdDecor || {})[balloonKey(x, y)]) return false;  // a gourd set out; see sim/gourddecor.js
   if ((state.leaves || {})[balloonKey(x, y)]) return false;      // a fallen leaf; see sim/thanksgiving.js
+  // December's: a present, a snowflake, or a decoration out of one. See
+  // sim/christmas.js and sim/holidaydecor.js.
+  if ((state.presents || {})[balloonKey(x, y)] || (state.snowflakes || {})[balloonKey(x, y)]) return false;
+  if ((state.holidayDecor || {})[balloonKey(x, y)]) return false;
 
   // A zero-length path counts: he may already be standing there.
   return !!findPath(state.grid, { x: state.farmer.x, y: state.farmer.y }, { x, y },

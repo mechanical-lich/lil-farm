@@ -11,6 +11,8 @@ import { reconcileFish } from './sim/fish.js';
 import { reconcileBalloons } from './sim/balloons.js';
 import { reconcileLanterns } from './sim/lanterns.js';
 import { reconcileLeaves } from './sim/thanksgiving.js';
+import { reconcilePresents, reconcileSnowflakes } from './sim/christmas.js';
+import { reconcileHolidayDecor } from './sim/holidaydecor.js';
 import { reconcileGourdDecor } from './sim/gourddecor.js';
 import { reconcileWildlife } from './sim/wildlife.js';
 import { newAchievementRecord } from './sim/achievements.js';
@@ -19,6 +21,9 @@ import { seedStartingMushrooms } from './sim/mushrooms.js';
 import { newMarket } from './sim/market.js';
 import { newCity, cityToJSON, cityFromJSON } from './sim/city.js';
 import { newSanctuary, sanctuaryToJSON, sanctuaryFromJSON, reconcileSanctuary } from './sim/sanctuary.js';
+// For what it registers: the decorations out of the bag are pieces a saved
+// city may be holding, and loading one drops any piece it does not know.
+import './sim/bagdecor.js';
 import { reconcileFlowers } from './sim/flowers.js';
 import { startingPlot } from './world/land.js';
 import { makeRng } from './engine/rng.js';
@@ -68,6 +73,10 @@ export function newGame(seed = (Date.now() ^ 0x5f3759df) >>> 0) {
     gourdDecor: {},   // tile key -> gourd type; see sim/gourddecor.js
     leaves: {},     // tile key -> {kind}; only in November, see sim/thanksgiving.js
     thanksgiving: { on: false, day: null, turkeyDue: false },
+    presents: {},   // tile key -> {wrap}; only in December, see sim/christmas.js
+    snowflakes: {},   // tile key -> {kind}; likewise
+    christmas: { on: false, day: null, visitorDue: false },
+    holidayDecor: {},   // tile key -> decoration id; see sim/holidaydecor.js
     tasks: [],
     nextTaskId: 1,
     // See TESTING in config.js — a real farm starts with just a few seeds.
@@ -134,6 +143,10 @@ export function serialize(state) {
     gourdDecor: state.gourdDecor,
     leaves: state.leaves,
     thanksgiving: state.thanksgiving,
+    presents: state.presents,
+    snowflakes: state.snowflakes,
+    christmas: state.christmas,
+    holidayDecor: state.holidayDecor,
     tasks: state.tasks,
     nextTaskId: state.nextTaskId,
     inventory: state.inventory,
@@ -220,6 +233,11 @@ export function deserialize(data) {
     // at boot from the real date, like the others.
     leaves: data.leaves || {},
     thanksgiving: data.thanksgiving || { on: false, day: null, turkeyDue: false },
+    // And farms saved before the first December have none of these.
+    presents: data.presents || {},
+    snowflakes: data.snowflakes || {},
+    christmas: data.christmas || { on: false, day: null, visitorDue: false },
+    holidayDecor: data.holidayDecor || {},
     tasks: data.tasks || [],
     nextTaskId: data.nextTaskId || 1,
     inventory: data.inventory || {},
@@ -268,6 +286,18 @@ export function deserialize(data) {
   const fallen = reconcileLeaves(state);
   if (fallen.dropped) {
     console.warn(`leaves cleared on load: ${fallen.dropped} on land no longer owned`);
+  }
+  const wrapped = reconcilePresents(state);
+  if (wrapped.dropped) {
+    console.warn(`presents cleared on load: ${wrapped.dropped} on land no longer owned`);
+  }
+  const snowed = reconcileSnowflakes(state);
+  if (snowed.dropped) {
+    console.warn(`snowflakes cleared on load: ${snowed.dropped} on land no longer owned`);
+  }
+  const decked = reconcileHolidayDecor(state);
+  if (decked.dropped) {
+    console.warn(`holiday decorations cleared on load: ${decked.dropped}`);
   }
   const setOut = reconcileGourdDecor(state);
   if (setOut.dropped) {

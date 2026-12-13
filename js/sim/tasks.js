@@ -24,11 +24,17 @@ import { balloonAt } from './balloons.js';
 import { lanternAt } from './lanterns.js';
 import { leafAt, leafName } from './thanksgiving.js';
 import { decorGourdAt } from './gourddecor.js';
+import { presentAt, snowflakeAt, snowflakeName } from './christmas.js';
+import { holidayDecorNoun } from './holidaykinds.js';
+import { holidayDecorAt } from './holidaydecor.js';
 
 /** Work is measured in ticks (1 tick = 1 second). */
 export const TASK_TYPES = {
   pop: { label: 'Pop', verb: 'Popping' },
   leaf: { label: 'Pick up', verb: 'Picking up' },
+  open: { label: 'Open', verb: 'Opening' },
+  snowflake: { label: 'Pick up', verb: 'Picking up' },
+  takedecor: { label: 'Pick up', verb: 'Picking up' },
   clear: { label: 'Clear', verb: 'Clearing' },
   chop: { label: 'Chop', verb: 'Chopping' },
   untill: { label: 'Clear', verb: 'Clearing' },
@@ -71,6 +77,9 @@ export const WORK = {
   pop: 2,
   // The same goes for a leaf: bending down for it is all there is.
   leaf: 2,
+  // December's: a present is a bow to pull, and a snowflake is a leaf.
+  open: 2,
+  snowflake: 2,
 };
 
 /** A task the player cannot see the point of is a bug; keep labels concrete. */
@@ -353,6 +362,11 @@ export function taskForTile(state, x, y, tool = 'auto', opts = {}) {
     // task of its own with its own words, but offered in exactly the same place.
     const leaf = leafAt(state, x, y);
     if (leaf) return { type: 'leaf', x, y, work: WORK.leaf, detail: `a ${leafName(leaf.kind)}` };
+    // December's: a present to open, and a snowflake picked up like a leaf.
+    // "A present", never what is in it — that is decided when it is opened.
+    if (presentAt(state, x, y)) return { type: 'open', x, y, work: WORK.open, detail: 'a present' };
+    const flake = snowflakeAt(state, x, y);
+    if (flake) return { type: 'snowflake', x, y, work: WORK.snowflake, detail: `a ${snowflakeName(flake.kind)}` };
     return null;
   };
 
@@ -400,6 +414,15 @@ export function taskForTile(state, x, y, tool = 'auto', opts = {}) {
       : null;
   };
 
+  // A holiday decoration she set out, picked back up whole. Offered where the
+  // gourd is, and for the same reason: it sits on top of whatever is there.
+  const holidayTask = () => {
+    const type = holidayDecorAt(state, x, y);
+    return type
+      ? { type: 'takedecor', x, y, work: WORK.liftpot, detail: `the ${holidayDecorNoun(type)}` }
+      : null;
+  };
+
   // Undoing a bed. Only offered when the bed is empty: a growing crop is worth
   // real waiting time, so it must be harvested or cleared deliberately rather
   // than destroyed by a stray tap of the clear tool.
@@ -431,7 +454,7 @@ export function taskForTile(state, x, y, tool = 'auto', opts = {}) {
 
   switch (tool) {
     case 'clear':
-      return gourdTask() || clearTask() || potTask() || demolishTask() || untillTask();
+      return gourdTask() || holidayTask() || clearTask() || potTask() || demolishTask() || untillTask();
 
     case 'till':
       // Only bare, unplanted, unobstructed ground can be ploughed.

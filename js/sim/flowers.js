@@ -151,6 +151,8 @@ function bareGround(state, x, y) {
   // A gourd set out as a decoration, or a jack-o'-lantern, is sitting there.
   if ((state.gourdDecor || {})[`${x},${y}`] || (state.lanterns || {})[`${x},${y}`]) return false;
   if ((state.leaves || {})[`${x},${y}`]) return false;   // or a fallen leaf
+  // or a present, a snowflake or a holiday decoration
+  if ((state.presents || {})[`${x},${y}`] || (state.snowflakes || {})[`${x},${y}`] || (state.holidayDecor || {})[`${x},${y}`]) return false;
   return !isReserved(state, x, y);
 }
 

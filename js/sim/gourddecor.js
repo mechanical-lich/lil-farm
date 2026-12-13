@@ -58,6 +58,8 @@ export function canPlaceGourd(state, x, y) {
   const key = gourdKey(x, y);
   if ((state.lanterns || {})[key] || (state.balloons || {})[key]) return false;
   if ((state.leaves || {})[key]) return false;
+  // Nor a present, a snowflake or a holiday decoration (see sim/christmas.js).
+  if ((state.presents || {})[key] || (state.snowflakes || {})[key] || (state.holidayDecor || {})[key]) return false;
   return true;
 }
 

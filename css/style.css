@@ -675,6 +675,29 @@ li.market.glut .market-top small { color: #a33d2e; }
   background-size: 48px 288px;    /* 6 turkeys at 48px */
 }
 
+.wild-art.sheet-holidaydecor {
+  background-image: url(../assets/flora/holidaydecor.png);
+  background-size: 576px 48px;    /* 12 decorations at 48px */
+}
+
+/* The two big trees are two tiles high, so they are shown at one and a half
+   times rather than three: each has a 32px cell on its sheet, which comes out
+   at the 48px of a slot. */
+.wild-art.sheet-holidaytrees {
+  background-image: url(../assets/flora/holidaytrees.png);
+  background-size: 96px 48px;     /* 2 trees, a 48px slot each */
+}
+
+.wild-art.sheet-snowflakes {
+  background-image: url(../assets/flora/snowflakes.png);
+  background-size: 576px 48px;    /* 12 snowflakes at 48px */
+}
+
+.wild-art.sheet-holiday {
+  background-image: url(../assets/animals/holiday.png);
+  background-size: 48px 384px;    /* 8 winter visitors at 48px */
+}
+
 .event-shelf {
   font-size: 12px;
   font-weight: 700;

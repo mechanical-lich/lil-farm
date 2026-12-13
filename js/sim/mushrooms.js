@@ -286,6 +286,8 @@ export function canSprout(state, x, y) {
   if ((state.lanterns || {})[`${x},${y}`]) return false;   // a jack-o'-lantern is sitting there
   if ((state.gourdDecor || {})[`${x},${y}`]) return false;  // or a gourd she set out
   if ((state.leaves || {})[`${x},${y}`]) return false;      // or a leaf waiting to be picked up
+  // or December's: a present, a snowflake, a decoration she has set out
+  if ((state.presents || {})[`${x},${y}`] || (state.snowflakes || {})[`${x},${y}`] || (state.holidayDecor || {})[`${x},${y}`]) return false;
   if (state.farmer.x === x && state.farmer.y === y) return false;
   return !(state.animals || []).some((a) => a.x === x && a.y === y);
 }

@@ -28,10 +28,13 @@ import { notePlayDay, earnedSince, achievementDef, notePet } from './sim/achieve
 import { noteParty } from './sim/balloons.js';
 import { noteHalloween } from './sim/lanterns.js';
 import { noteThanksgiving } from './sim/thanksgiving.js';
+import { noteChristmas } from './sim/christmas.js';
+import { isHolidayDecor, canPlaceHolidayDecor, placeHolidayDecor } from './sim/holidaydecor.js';
 import { befriend, shoo } from './sim/wildlife.js';
 import { readSeedId, seedName } from './sim/flowergenes.js';
 import { drawAnimalSprite, drawHandSprite } from './render/entityrender.js';
-import { drawObjectSprite, blit } from './render/tilerender.js';
+import { drawObjectSprite, blit, drawHolidayDecor } from './render/tilerender.js';
+import { holidayDecorWidth, holidayDecorNoun } from './sim/holidaykinds.js';
 import { DECOR, decorDef, canPlaceDecor, placeDecor } from './sim/decor.js';
 import { movableAt, canMoveTo, moveTo } from './sim/moving.js';
 import {
@@ -57,6 +60,7 @@ import {
   runTiles, cityRunPlan, cityBuildRun,
 } from './sim/city.js';
 import { drawPieceGhost } from './render/cityrender.js';
+import { bagDecorKind } from './sim/bagdecor.js';
 import { buildDemoCity, buildDemoSanctuary } from './sim/democity.js';
 import {
   canSendToSanctuary, sendToSanctuary, bringHome, isSanctuaryKind, residentAt, residentsOf, penCapacity,
@@ -123,8 +127,26 @@ async function boot() {
   const hud = initHud(state, {
     // A gourd from the bag, set out on the farm. Starts where you are looking,
     // like everything else that gets put down.
-    onPlaceGourd: (type, reopen) => {
+    // A holiday decoration out of a present goes down the same way.
+    //
+    // Either goes down wherever she is. The farm keeps them in layers of its
+    // own; the city and the sanctuary are a different sort of map and take
+    // them as pieces — see sim/bagdecor.js. Which is asked here, because a
+    // farm placement started while the city was on screen checked the ghost
+    // against the farm's tiles under the city's picture.
+    onPlace: (type, reopen) => {
       const at = camera.centreTile();
+      if (sceneView.scene !== 'farm') {
+        const placing = bagDecorPlacement(state, type, placeMap(state), reopen);
+        beginPlacement(placing, at.x, at.y);
+        toast(`Tap where the ${placing.noun} should go`);
+        return;
+      }
+      if (isHolidayDecor(type)) {
+        beginPlacement(holidayPlacement(state, type, reopen), at.x, at.y);
+        toast(`Tap where the ${holidayDecorNoun(type)} should go`);
+        return;
+      }
       beginPlacement(gourdPlacement(state, type, reopen), at.x, at.y);
       toast(`Tap where the ${CROPS[type].name.toLowerCase()} should go`);
     },
@@ -132,7 +154,9 @@ async function boot() {
   initJournal(state, {
     // From the seed drawer straight out to the map: the journal steps aside,
     // the flower is sited, and the drawer comes back exactly as it was left.
+    // On the farm, for the same reason as the bag's Place above.
     onPlantFlower: (seedId, reopen) => {
+      backToTheFarm();
       const at = camera.centreTile();
       beginPlacement(flowerPlacement(state, seedId, reopen), at.x, at.y);
     },
@@ -365,6 +389,14 @@ async function boot() {
     toast(harvest.thanksgiving
       ? '🦃 Happy Thanksgiving! There are leaves to collect out on the farm'
       : '🍂 There are fallen leaves to collect out on the farm');
+  }
+  // And December's presents, snowflakes and winter visitors. See
+  // sim/christmas.js; the day's visitor announces itself when it arrives.
+  const yule = noteChristmas(state, today());
+  if (yule.fresh) {
+    toast(yule.christmas
+      ? '🎄 Merry Christmas! There are presents and snowflakes out on the farm'
+      : '🎁 There are presents and snowflakes out on the farm');
   }
   registerServiceWorker();
 }
@@ -708,6 +740,49 @@ function gourdPlacement(state, type, onPlaced) {
   };
 }
 
+/**
+ * Setting a gourd or a holiday decoration out in the city or the sanctuary,
+ * where it is a piece like a bench. See sim/bagdecor.js.
+ */
+function bagDecorPlacement(state, type, city, onPlaced) {
+  const kind = bagDecorKind(type);
+  const noun = holidayDecorNoun(type) || cityDef(kind).name.toLowerCase();
+  return {
+    w: cityDef(kind).size[0], h: 1,
+    noun,
+    after: onPlaced,
+    confirmLabel: `✓ Put the ${noun} here`,
+    validate: (x, y) => !cityPlacementProblem(state, kind, x, y, undefined, city),
+    draw: (ctx, sheets, at) => drawPieceGhost(ctx, sheets, city, kind, at),
+    confirm: (x, y) => {
+      const res = cityBuild(state, kind, x, y, undefined, city);
+      return res.ok
+        ? { ok: true, message: `Set out the ${noun}` }
+        : { ok: false, reason: res.reason };
+    },
+  };
+}
+
+/** Setting a holiday decoration out. The same arrangement as a gourd. */
+function holidayPlacement(state, type, onPlaced) {
+  const name = holidayDecorNoun(type);
+  return {
+    // The ghost is the ground it stands on — two tiles for the grand tree —
+    // and the art is drawn rising from it, as it will be once it is down.
+    w: holidayDecorWidth(type), h: 1,
+    after: onPlaced,
+    confirmLabel: `✓ Put the ${name} here`,
+    validate: (x, y) => canPlaceHolidayDecor(state, x, y, type),
+    draw: (ctx, sheets, at) => drawHolidayDecor(ctx, sheets, type, at.x * TILE, at.y * TILE),
+    confirm: (x, y) => {
+      const res = placeHolidayDecor(state, type, x, y);
+      return res.ok
+        ? { ok: true, message: `Set out the ${name}` }
+        : { ok: false, reason: res.reason };
+    },
+  };
+}
+
 /** Siting a decoration. Nothing is charged until it's put down. */
 function decorPlacement(state, kind, onPlaced) {
   const def = decorDef(kind);
@@ -734,7 +809,7 @@ function handPlacement(state) {
     w: 1, h: 1,
     confirmLabel: '✓ Start them here',
     validate: (x, y) => canPlaceAnimal(state, x, y),
-    draw: (ctx, sheets, at) => drawHandSprite(ctx, sheets, at),
+    draw: (ctx, sheets, at) => drawHandSprite(ctx, sheets, at, state),
     confirm: (x, y) => {
       const res = hireHand(state, x, y);
       return res.ok
@@ -964,6 +1039,11 @@ const PLACES = {
   },
 };
 
+/** Goes to the farm if she is somewhere else; what is put down from the bag goes there. */
+function backToTheFarm() {
+  if (sceneView.scene !== 'farm') sceneView.goTo?.('farm');
+}
+
 /** The map a scene shows: the farm's grid, or one of the built places. */
 function placeMap(state, scene = sceneView.scene) {
   return scene === 'city' ? state.city : scene === 'sanctuary' ? state.sanctuary : state.grid;
@@ -1097,7 +1177,13 @@ function cityTap(state, toolbar, x, y, { announce }) {
     }
     const res = cityDemolish(state, x, y, city);
     if (res.ok && announce) {
-      toast(`Took down the ${cityDef(res.kind).name.toLowerCase()}${res.refund ? ` — $${res.refund} back` : ''}`);
+      // Something out of the bag went back into it, or was broken open for
+      // seed; say what she has now rather than what it fetched.
+      const back = Object.entries(res.gained || {}).map(([id, n]) => `+${n} ${itemName(id)}`).join(', ');
+      const what = cityDef(res.kind).name.toLowerCase();
+      toast(back
+        ? `Picked up the ${what} — ${back}`
+        : `Took down the ${what}${res.refund ? ` — $${res.refund} back` : ''}`);
     }
     return;
   }
@@ -1502,6 +1588,18 @@ function wireToastFeedback(state) {
     toast(first
       ? `New find: ${name} leaf! It's in your journal`
       : `Picked up a ${name.toLowerCase()} leaf`);
+  });
+
+  // A snowflake is a leaf: nothing for the bag, so this is all she hears.
+  events.on('snowflake:collected', ({ name, first }) => {
+    toast(first
+      ? `New find: ${name} snowflake! It's in your journal`
+      : `Picked up a ${name.toLowerCase()} snowflake`);
+  });
+  // A present's decoration goes in the bag, which says "+1" for itself; the
+  // first of each kind also gets told where it went and what it is for.
+  events.on('present:opened', ({ name, first }) => {
+    if (first) toast(`🎁 New decoration: ${name}! Place it from your bag`);
   });
 
   events.on('mushroom:found', ({ name, first }) => {

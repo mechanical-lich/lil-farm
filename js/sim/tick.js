@@ -18,6 +18,7 @@ import { updateFish } from './fish.js';
 import { updateBalloons } from './balloons.js';
 import { updateLanterns } from './lanterns.js';
 import { updateLeaves } from './thanksgiving.js';
+import { updatePresents, updateSnowflakes } from './christmas.js';
 import { updateWildlife } from './wildlife.js';
 import { updateMarket } from './market.js';
 import { updateFlowers, updateBreeding } from './flowers.js';
@@ -42,6 +43,8 @@ export function tick(state) {
   updateBalloons(state);
   updateLanterns(state);
   updateLeaves(state);
+  updatePresents(state);
+  updateSnowflakes(state);
   updateWildlife(state);
   updateFlowers(state);
   updateBreeding(state);

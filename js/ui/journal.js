@@ -165,6 +165,13 @@ export function initJournal(state, { onPlantFlower } = {}) {
       gourds: (i) => ({ sheet: 'gourds', pos: `-192px -${i.row * 48}px`, name: i.name }),
       leaves: (i) => ({ sheet: 'leaves', pos: `-${i.col * 48}px 0`, name: i.name }),
       turkeys: (i) => ({ sheet: 'turkeys', pos: `0 -${i.row * 48}px`, name: i.name }),
+      // The two big trees have a sheet of their own, shown at half the size
+      // so that two tiles of tree fit the slot one tile usually fills.
+      decorations: (i) => (i.big != null
+        ? { sheet: 'holidaytrees', pos: `-${i.big * 48}px 0`, name: i.name }
+        : { sheet: 'holidaydecor', pos: `-${i.col * 48}px 0`, name: i.name }),
+      snowflakes: (i) => ({ sheet: 'snowflakes', pos: `-${i.col * 48}px 0`, name: i.name }),
+      visitors: (i) => ({ sheet: 'holiday', pos: `0 -${i.row * 48}px`, name: i.name }),
     };
     const counted = {
       mythicals: (n) => `×${n}`,
@@ -174,6 +181,9 @@ export function initJournal(state, { onPlantFlower } = {}) {
       // Met is what shows a turkey at all; the heart is how many are friends,
       // the same as the wildlife tab.
       turkeys: (n, i) => (i.befriended ? `♥ ${i.befriended}` : '—'),
+      decorations: (n) => `×${n}`,
+      snowflakes: (n) => `×${n}`,
+      visitors: (n, i) => (i.befriended ? `♥ ${i.befriended}` : '—'),
     };
 
     const cell = (shelf, i) => {
@@ -279,6 +289,8 @@ export function initJournal(state, { onPlantFlower } = {}) {
   on('wild:befriended', refresh);
   on('lantern:popped', refresh);
   on('leaf:collected', refresh);
+  on('snowflake:collected', refresh);
+  on('present:opened', refresh);
   on('balloon:mythical', refresh);
 
   return { render };

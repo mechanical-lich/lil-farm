@@ -61,6 +61,8 @@ export function canPlaceDecor(state, x, y, kind = null) {
   // there already.
   if ((state.gourdDecor || {})[`${x},${y}`] || (state.lanterns || {})[`${x},${y}`]) return false;
   if ((state.leaves || {})[`${x},${y}`]) return false;   // nor on a leaf she hasn't picked up yet
+  // Nor on a present, a snowflake or a holiday decoration.
+  if ((state.presents || {})[`${x},${y}`] || (state.snowflakes || {})[`${x},${y}`] || (state.holidayDecor || {})[`${x},${y}`]) return false;
   // A pot brings its own soil, so it may stand on a road or a dirt path where
   // nothing would otherwise grow — but not in water, and not two to a tile.
   if (decorDef(kind)?.overlay) return !isWater(grid.getGround(x, y)) && !potAt(state, x, y);

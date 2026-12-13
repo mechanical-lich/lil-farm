@@ -7,9 +7,11 @@
 // the blitter, and the grass.
 
 import { TILE } from '../config.js';
-import { TOWN, CITY, CITY_ROOF, CITY_WALL, CITY_ROAD, SPRITES, FACTORY, WATER } from './sprites.js';
+import {
+  TOWN, CITY, CITY_ROOF, CITY_WALL, CITY_ROAD, SPRITES, FACTORY, WATER, GOURD_DECOR,
+} from './sprites.js';
 import { LINES } from '../sim/factory.js';
-import { blit, blitAutotile, DIRT_SET, houseGrid, drawUnowned } from './tilerender.js';
+import { blit, blitAutotile, DIRT_SET, houseGrid, drawUnowned, drawHolidayDecor } from './tilerender.js';
 import { animalSprite } from './entityrender.js';
 import { animalDef, variantOf } from '../sim/animals.js';
 import { hash2d } from '../engine/rng.js';
@@ -172,6 +174,15 @@ export function drawPiece(ctx, sheets, city, p) {
     // row of mills is not three of the same and none ever changes.
     const looks = FACTORY.machines[LINES[def.machine].colour];
     blit(ctx, sheets, looks[p.id % looks.length], px, py);
+    return;
+  }
+
+  // A decoration out of the bag: the sprite it has on the farm. See
+  // sim/bagdecor.js.
+  if (def.item) {
+    const gourd = GOURD_DECOR[def.item];
+    if (gourd) blit(ctx, sheets, gourd, px, py);
+    else drawHolidayDecor(ctx, sheets, def.item, px, py);
     return;
   }
 

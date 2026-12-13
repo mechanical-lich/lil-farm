@@ -2,6 +2,7 @@
 
 import { isFlowerSeed, seedName } from './flowergenes.js';
 import { emitUnlessSuspended } from '../engine/events.js';
+import { HOLIDAY_DECOR } from './holidaykinds.js';
 
 // Sell prices are tuned against CROPS.seedCost and growTicks — see the balance
 // note in crops.js. Changing one without the other will break the curve.
@@ -21,6 +22,9 @@ export const ITEM_GROUPS = [
   { id: 'goods', name: 'From the factory' },
   { id: 'material', name: 'Materials' },
   { id: 'seed', name: 'Seeds' },
+  // Never listed for sale — nothing in it has a price — but every item's
+  // group is one of these.
+  { id: 'keepsake', name: 'Keepsakes' },
 ];
 
 export const ITEMS = {
@@ -92,6 +96,14 @@ export const ITEMS = {
   mushroom_parasol: { name: 'Parasols', sell: 95, group: 'foraged' },
   mushroom_coral: { name: 'Coral fungi', sell: 120, group: 'foraged' },
   mushroom_morel: { name: 'Morels', sell: 150, group: 'foraged' },
+
+  // Out of December's presents (see sim/christmas.js). Worth nothing, on
+  // purpose: no price keeps them off the sell list altogether, so a present
+  // can never be sold by a stray "sell all". They are for setting out — see
+  // sim/holidaydecor.js.
+  ...Object.fromEntries(Object.entries(HOLIDAY_DECOR).map(([id, d]) => [id, {
+    name: d.name, sell: 0, group: 'keepsake',
+  }])),
 };
 
 /**

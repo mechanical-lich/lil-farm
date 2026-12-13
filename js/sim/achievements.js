@@ -41,15 +41,17 @@ import { ANIMALS, NOT_FOR_SALE } from './animals.js';
 import { CROPS, GOURDS } from './crops.js';
 import {
   grewEveryGourd, foundEveryFace, foundEveryMythical, foundEveryLeaf, befriendedEveryTurkey,
+  unwrappedEveryDecoration, foundEverySnowflake, befriendedEveryVisitor,
 } from './events.js';
 import { MYTHICALS } from './balloons.js';
 import { LANTERN_FACES } from './lanterns.js';
 import { LEAF_IDS } from './thanksgiving.js';
+import { HOLIDAY_DECOR_IDS, SNOWFLAKE_IDS } from './holidaykinds.js';
 import { SPECIES, MUSHROOMS, journalCount } from './mushrooms.js';
 import { FLOWER_KINDS, WILD_HUES } from './flowergenes.js';
 import { FISH_IDS, caughtBefore, itemFor } from './fish.js';
 import { handTargeting } from './farmhand.js';
-import { WILD_KINDS, WILD_IDS, TURKEY_KINDS, TURKEY_IDS } from './wildkinds.js';
+import { WILD_KINDS, WILD_IDS, TURKEY_KINDS, TURKEY_IDS, HOLIDAY_KINDS, HOLIDAY_IDS } from './wildkinds.js';
 
 /**
  * Which bag items count toward which tally, built from the tables that own
@@ -329,6 +331,30 @@ export const ACHIEVEMENTS = [
     { at: 10, id: 'presidential_pardon', name: 'Presidential pardon' },
   ]),
 
+  // December's: presents opened, only while they are turning up — the whole of
+  // the month — at the balloons' pace, so the same rungs as the balloons. See
+  // sim/christmas.js.
+  ...ladder('presents', (n) => `Opened ${n} presents`, [
+    { at: 10, id: 'unwrapping_party', name: 'Unwrapping party' },
+    { at: 50, id: 'santas_helper', name: "Santa's little helper" },
+    { at: 100, id: 'christmas_morning', name: 'Christmas morning' },
+  ]),
+
+  // Its snowflakes: the leaves' ladder, a month on.
+  ...ladder('snowflakes', (n) => `Collected ${n} snowflakes`, [
+    { at: 10, id: 'catching_snowflakes', name: 'Catching snowflakes' },
+    { at: 50, id: 'flurry', name: 'Flurry' },
+    { at: 100, id: 'blizzard', name: 'Blizzard' },
+  ]),
+
+  // And its winter visitors: the turkeys' ladder, and like them they count
+  // toward the wild-animal ladder below as well.
+  ...ladder('visitors', (n) => `Befriended ${n} winter visitors`, [
+    { at: 1, id: 'winter_visitor', name: 'Come in from the cold', blurb: 'Befriended a winter visitor' },
+    { at: 5, id: 'warm_welcome', name: 'A warm welcome' },
+    { at: 10, id: 'north_pole_regular', name: 'North Pole regular' },
+  ]),
+
   // --- wild animals -------------------------------------------------------
   //
   // Befriended ones are counted as they are won over; the collections read the
@@ -475,6 +501,37 @@ export const ACHIEVEMENTS = [
     name: 'Gobble, gobble',
     blurb: `Befriended all ${TURKEY_IDS.length} breeds of turkey`,
     check: befriendedEveryTurkey,
+  },
+  {
+    // One of everything a present can hold. A kind she hasn't had comes first
+    // (see openPresent in sim/christmas.js), so this is a dozen presents, not
+    // a dozen lucky ones.
+    id: 'deck_the_halls',
+    name: 'Deck the halls',
+    blurb: `Unwrapped all ${HOLIDAY_DECOR_IDS.length} holiday decorations`,
+    check: unwrappedEveryDecoration,
+  },
+  {
+    // One of every form. An even draw, like the leaves, so the last one or
+    // two is the wait.
+    id: 'no_two_alike',
+    name: 'No two alike',
+    blurb: `Collected all ${SNOWFLAKE_IDS.length} kinds of snowflake`,
+    check: (s) => foundEverySnowflake(s),
+  },
+  {
+    id: 'let_it_snow',
+    name: 'Let it snow',
+    blurb: `Collected five of every snowflake, all ${SNOWFLAKE_IDS.length} kinds`,
+    check: (s) => foundEverySnowflake(s, 5),
+  },
+  {
+    // Every one won over, not merely met. The day's visitor is always one she
+    // hasn't got while there is one (see nextVisitor in sim/wildlife.js).
+    id: 'winter_wonderland',
+    name: 'Winter wonderland',
+    blurb: `Befriended all ${HOLIDAY_IDS.length} winter visitors`,
+    check: befriendedEveryVisitor,
   },
   {
     id: 'bigger_boat',
@@ -636,6 +693,9 @@ export function noteTaskResult(state, task, gained) {
   else if (task.type === 'pop') bump(state, task.lantern ? 'lanterns' : 'balloons');
   // A leaf somebody else got to first is no leaf; see the 'leaf' task in farmer.js.
   else if (task.type === 'leaf' && !task.missed) bump(state, 'leaves');
+  // December's, and the same goes for each: one that was already gone is none.
+  else if (task.type === 'open' && !task.missed) bump(state, 'presents');
+  else if (task.type === 'snowflake' && !task.missed) bump(state, 'snowflakes');
 
   // Only counts if a farmhand was actually on its way to that animal. Merely
   // employing somebody and doing your own milking is not beating them to it.
@@ -719,6 +779,7 @@ export function noteBefriended(state, type) {
   // A turkey is counted as a turkey first, so that if both ladders move the
   // one about turkeys is the banner she sees first.
   if (TURKEY_KINDS[type]) bump(state, 'turkeys');
+  if (HOLIDAY_KINDS[type]) bump(state, 'visitors');
   bump(state, 'befriended');
 }
 

@@ -28,8 +28,13 @@ import { landFish, standFor } from './fish.js';
 import { popBalloon } from './balloons.js';
 import { popLantern, lanternAt } from './lanterns.js';
 import { collectLeaf, LEAF_KINDS } from './thanksgiving.js';
-import { recordHarvest, recordLantern, recordMythical, recordLeaf } from './events.js';
+import {
+  recordHarvest, recordLantern, recordMythical, recordLeaf, recordDecoration, recordSnowflake,
+  decorationsUnwrapped,
+} from './events.js';
 import { clearGourd } from './gourddecor.js';
+import { openPresent, collectSnowflake, HOLIDAY_DECOR, SNOWFLAKE_KINDS } from './christmas.js';
+import { liftHolidayDecor } from './holidaydecor.js';
 import { makeAnimal, freeSpotNear } from './animals.js';
 import { noteTaskResult, noteBuild, noteTroughFilled } from './achievements.js';
 import { emitUnlessSuspended } from '../engine/events.js';
@@ -348,6 +353,36 @@ function applyTaskResult(state, task) {
       if (!kind) { task.missed = true; break; }
       const have = recordLeaf(state, kind);
       emitUnlessSuspended('leaf:collected', { kind, name: LEAF_KINDS[kind].name, first: have === 1 });
+      break;
+    }
+
+    case 'open': {
+      // A present: one decoration for the bag, and a line in the Events
+      // journal. What she has unwrapped before is handed in, because a kind
+      // she hasn't had comes first — see openPresent.
+      gained = openPresent(state, task.x, task.y, decorationsUnwrapped(state));
+      if (!gained) { task.missed = true; break; }
+      addItems(state, gained);
+      for (const id of Object.keys(gained)) {
+        const have = recordDecoration(state, id);
+        emitUnlessSuspended('present:opened', { id, name: HOLIDAY_DECOR[id].name, first: have === 1 });
+      }
+      break;
+    }
+
+    case 'snowflake': {
+      // A leaf in every respect: nothing for the bag, straight in the journal,
+      // counted there before the task result is noted.
+      const kind = collectSnowflake(state, task.x, task.y);
+      if (!kind) { task.missed = true; break; }
+      const have = recordSnowflake(state, kind);
+      emitUnlessSuspended('snowflake:collected', { kind, name: SNOWFLAKE_KINDS[kind].name, first: have === 1 });
+      break;
+    }
+
+    case 'takedecor': {
+      // A holiday decoration picked back up. It goes in the bag as it was.
+      gained = liftHolidayDecor(state, task.x, task.y);
       break;
     }
 

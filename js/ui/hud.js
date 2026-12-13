@@ -10,10 +10,11 @@ import { inventoryList } from '../sim/inventory.js';
 import { isFlowerSeed } from '../sim/flowergenes.js';
 import { taskLabel } from '../sim/tasks.js';
 import { isGourd } from '../sim/crops.js';
+import { isHolidayDecor } from '../sim/holidaydecor.js';
 import { housingCapacity } from '../sim/citylife.js';
 import { sanctuaryCapacity } from '../sim/sanctuary.js';
 
-export function initHud(state, { onPlaceGourd } = {}) {
+export function initHud(state, { onPlace } = {}) {
   const money = document.getElementById('hud-money');
   // The status chip is also the task-queue button (see taskpanel.js); the HUD
   // only owns the text inside it, never the element's own classes or state.
@@ -49,8 +50,9 @@ export function initHud(state, { onPlaceGourd } = {}) {
     const seeds = packets.reduce((n, i) => n + i.qty, 0);
 
     // A gourd can be set out on the farm as well as sold, so its row carries a
-    // way to do that — see sim/gourddecor.js.
-    const rows = rest.map((i) => (isGourd(i.id) && onPlaceGourd
+    // way to do that — see sim/gourddecor.js. A holiday decoration is for
+    // nothing else — see sim/holidaydecor.js.
+    const rows = rest.map((i) => ((isGourd(i.id) || isHolidayDecor(i.id)) && onPlace
       ? `<li class="placeable"><span>${i.name}</span><b>${i.qty}</b>`
         + `<button data-place="${i.id}">Place</button></li>`
       : `<li><span>${i.name}</span><b>${i.qty}</b></li>`));
@@ -71,7 +73,7 @@ export function initHud(state, { onPlaceGourd } = {}) {
     const hit = e.target.closest('button[data-place]');
     if (!hit) return;
     setInvOpen(false);
-    onPlaceGourd(hit.dataset.place, () => { setInvOpen(true); renderInventory(); });
+    onPlace(hit.dataset.place, () => { setInvOpen(true); renderInventory(); });
   });
 
   function renderStatus() {

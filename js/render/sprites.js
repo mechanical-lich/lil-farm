@@ -12,6 +12,11 @@
 //   'lanterns' — assets/flora/jackolanterns.png        one row of jack-o'-lantern faces
 //   'leaves'  — assets/flora/leaves.png                one row of November's fallen leaves
 //   'turkeys' — assets/animals/turkeys.png             one column of turkeys, a breed per row
+//   'presents' — assets/flora/presents.png             one row of December's presents, a wrapping paper each
+//   'snowflakes' — assets/flora/snowflakes.png         one row of snowflakes
+//   'holidaydecor' — assets/flora/holidaydecor.png     one row of holiday decorations
+//   'holiday' — assets/animals/holiday.png             one column of winter visitors, an animal per row
+//   'festive' — assets/animals/festive.png             the farmhand as an elf, the farmer as Santa
 //   'city'    — assets/city_tilemap_packed.png   the city: walls, roofs, road, street furniture
 //   'cityroad' — built at load from 'city'        the road's thirteen autotile pieces
 //   'factory' — assets/factory_tilemap_packed.png  the factory district: floor, belts, machines
@@ -30,6 +35,7 @@
 import { TILE } from '../config.js';
 import { setAnimalVariants } from '../sim/animals.js';
 import { GOURDS } from '../sim/crops.js';
+import { HOLIDAY_DECOR_SMALL_IDS } from '../sim/holidaykinds.js';
 import { useFlowerSheet } from './flowerart.js';
 import { useAquaticSheet } from './fishart.js';
 import { buildRoadStrip, ROAD_PIECES } from './cityart.js';
@@ -289,6 +295,32 @@ GOURDS.forEach((type, row) => {
 
 /** A gourd set out as a decoration: picked, so no leaves. See sim/gourddecor.js. */
 export const GOURD_DECOR = Object.fromEntries(GOURDS.map((type, row) => [type, [4, row, 'gourds']]));
+
+/**
+ * What the farmhands and the farmer wear through December: the farm sheet's
+ * own two characters, redrawn as an elf and as Santa by
+ * tools/make-christmas.mjs. See whoToDraw in render/entityrender.js.
+ */
+export const FESTIVE = { farmer: [0, 0, 'festive'], farmerHat: [1, 0, 'festive'] };
+
+/** A holiday decoration set out on the farm, or about to be. See sim/holidaydecor.js. */
+export const HOLIDAY_DECOR_SPRITES = Object.fromEntries(
+  HOLIDAY_DECOR_SMALL_IDS.map((id, col) => [id, [col, 0, 'holidaydecor']]),
+);
+
+/**
+ * The two big Christmas trees, which are more than a tile and so are not
+ * sprites in the [col, row] sense: each is a rectangle of the 'holidaytrees'
+ * sheet, `sx` across and `w` by `h` in pixels. On the sheet each has a
+ * 32-pixel cell with the tree centred in it, which is what lets the journal
+ * show one in a square slot — so the tall one starts 8 in.
+ * tools/make-christmas.mjs draws them; tilerender's drawHolidayDecor puts
+ * them on screen, standing on their bottom row.
+ */
+export const HOLIDAY_DECOR_BIG = {
+  xmas_talltree: { sx: 8, w: TILE, h: 2 * TILE },
+  xmas_grandtree: { sx: 32, w: 2 * TILE, h: 2 * TILE },
+};
 
 /**
  * The barn, on its own sheet — see tools/make-barn-sheet.mjs, which builds it.
@@ -553,7 +585,8 @@ function loadImage(src) {
  */
 export async function loadSheets() {
   const [farm, town, emotes, shrooms, animals, battle, barn, flowers, decor, aquatic,
-    mythical, balloons, wildlife, exotic, gourds, lanterns, leaves, turkeys, city, factory] = await Promise.all([
+    mythical, balloons, wildlife, exotic, gourds, lanterns, leaves, turkeys, city, factory,
+    presents, snowflakes, holidaydecor, holiday, festive, holidaytrees] = await Promise.all([
     loadImage('assets/tilemap_packed.png'),
     loadImage('assets/town_tilemap_packed.png'),
     loadImage('assets/emotes.png'),
@@ -574,6 +607,12 @@ export async function loadSheets() {
     loadImage('assets/animals/turkeys.png'),
     loadImage('assets/city_tilemap_packed.png'),
     loadImage('assets/factory_tilemap_packed.png'),
+    loadImage('assets/flora/presents.png'),
+    loadImage('assets/flora/snowflakes.png'),
+    loadImage('assets/flora/holidaydecor.png'),
+    loadImage('assets/animals/holiday.png'),
+    loadImage('assets/animals/festive.png'),
+    loadImage('assets/flora/holidaytrees.png'),
   ]);
   buildCapsules(farm);
 
@@ -604,6 +643,10 @@ export async function loadSheets() {
     // November: the fallen leaves and the turkeys, both drawn by
     // tools/make-thanksgiving.mjs. See sim/thanksgiving.js.
     leaves, turkeys,
+    // December: the presents, the snowflakes, the decorations out of the
+    // presents and the winter visitors, all drawn by tools/make-christmas.mjs.
+    // See sim/christmas.js.
+    presents, snowflakes, holidaydecor, holiday, festive, holidaytrees,
     // The city, and the road's autotile pieces assembled from it.
     city, cityroad: buildRoadCanvas(city), factory,
   };

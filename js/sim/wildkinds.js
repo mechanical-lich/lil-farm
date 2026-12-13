@@ -109,7 +109,34 @@ export const TURKEY_KINDS = {
 
 export const TURKEY_IDS = Object.keys(TURKEY_KINDS);
 
-/** Anything that behaves as a wild animal: the table above, or a turkey. */
+// --- December's winter visitors ----------------------------------------------
+//
+// The turkeys' arrangement exactly, a month later: one wanders on a day
+// through December and at no other time — see sim/christmas.js — and they have
+// a shelf of their own in the Events journal rather than a place in the table
+// at the top.
+//
+// Not one silhouette in several coats this time but eight different animals,
+// on a sheet of their own: assets/animals/holiday.png, drawn by
+// tools/make-christmas.mjs. The polar bear is not among them because it has
+// always been in the table above. Same rule: `id` is permanent, `name` is not.
+
+export const HOLIDAY_SHEET = 'assets/animals/holiday.png';
+
+export const HOLIDAY_KINDS = {
+  reindeer: { name: 'Reindeer', sheet: 'holiday', row: 0, tame: 3, intimidating: 0 },
+  rednose: { name: 'Red-nosed reindeer', sheet: 'holiday', row: 1, tame: 3, intimidating: 0 },
+  arcticfox: { name: 'Arctic fox', sheet: 'holiday', row: 2, tame: 3, intimidating: 0 },
+  snowyowl: { name: 'Snowy owl', sheet: 'holiday', row: 3, tame: 3, intimidating: 0 },
+  penguin: { name: 'Penguin', sheet: 'holiday', row: 4, tame: 3, intimidating: 0 },
+  snowshoehare: { name: 'Snowshoe hare', sheet: 'holiday', row: 5, tame: 3, intimidating: 0 },
+  robin: { name: 'Robin', sheet: 'holiday', row: 6, tame: 3, intimidating: 0 },
+  ermine: { name: 'Ermine', sheet: 'holiday', row: 7, tame: 3, intimidating: 0 },
+};
+
+export const HOLIDAY_IDS = Object.keys(HOLIDAY_KINDS);
+
+/** Anything that behaves as a wild animal: the table at the top, a turkey, or a winter visitor. */
 export function wildDef(type) {
-  return WILD_KINDS[type] || TURKEY_KINDS[type] || null;
+  return WILD_KINDS[type] || TURKEY_KINDS[type] || HOLIDAY_KINDS[type] || null;
 }

@@ -5,7 +5,24 @@
 // loop's alpha (0..1 progress toward the next tick).
 
 import { TILE } from '../config.js';
-import { SPRITES, EMOTES } from './sprites.js';
+import { SPRITES, EMOTES, FESTIVE } from './sprites.js';
+import { getPref } from '../engine/prefs.js';
+
+/**
+ * The farmer ('farmerHat') or a farmhand ('farmer'), as they look today.
+ *
+ * Through December the farmer is Santa and the hands are his elves — see
+ * sim/christmas.js for when that is. Only the sprite changes: they are the
+ * same tile, drawn in the same place, so nothing else here has to know.
+ *
+ * Unless she has turned the outfits off in Settings, in which case they are
+ * themselves all year. A preference rather than part of the save: it is about
+ * how she likes her farmer to look, not about the farm. See engine/prefs.js.
+ */
+function whoToDraw(state, who) {
+  const dressedUp = state?.christmas?.on && getPref('holidayOutfits');
+  return (dressedUp ? FESTIVE : SPRITES)[who];
+}
 import { blit } from './tilerender.js';
 import {
   animalDef, isNeglected, isThirsty, currentEmote, isReady, variantOf,
@@ -81,7 +98,7 @@ function drawHand(ctx, sheets, state, hand, pos) {
   const working = hand.work > 0;
   const bob = working && Math.floor(state.tickCount) % 2 === 0 ? -1 : 0;
 
-  blit(ctx, sheets, SPRITES.farmer, Math.round(x), Math.round(y) - 2 + bob, hand.facing === 'left');
+  blit(ctx, sheets, whoToDraw(state, 'farmer'), Math.round(x), Math.round(y) - 2 + bob, hand.facing === 'left');
 
   // Carrying something worth taking off them: the same badge a ready animal
   // wears, since it means the same thing — there is something here for you.
@@ -106,7 +123,7 @@ function drawFarmerAt(ctx, sheets, state, pos, alpha) {
 
   // The farmer sprite is a head-and-shoulders tile; nudge it up slightly so it
   // sits on the tile rather than dead-center in it.
-  blit(ctx, sheets, SPRITES.farmerHat, Math.round(x), Math.round(y) - 2 + bob, f.facing === 'left');
+  blit(ctx, sheets, whoToDraw(state, 'farmerHat'), Math.round(x), Math.round(y) - 2 + bob, f.facing === 'left');
 
   if (working) drawWorkBar(ctx, state, x, y);
 }
@@ -185,8 +202,8 @@ export function drawCarriedGhost(ctx, sheets, state, carried) {
   ctx.save();
   ctx.globalAlpha = 0.6;
   if (what.kind === 'animal') drawAnimalSprite(ctx, sheets, what.ref.type, { x, y }, variantOf(what.ref));
-  else if (what.kind === 'hand') drawHandSprite(ctx, sheets, { x, y });
-  else blit(ctx, sheets, SPRITES.farmerHat, x * TILE, y * TILE - 2);
+  else if (what.kind === 'hand') drawHandSprite(ctx, sheets, { x, y }, state);
+  else blit(ctx, sheets, whoToDraw(state, 'farmerHat'), x * TILE, y * TILE - 2);
   ctx.restore();
 
   ctx.globalAlpha = 0.3;
@@ -200,8 +217,8 @@ export function drawCarriedGhost(ctx, sheets, state, carried) {
 }
 
 /** One farmhand sprite at a tile, used for the placement ghost. */
-export function drawHandSprite(ctx, sheets, at) {
-  blit(ctx, sheets, SPRITES.farmer, at.x * TILE, at.y * TILE - 2);
+export function drawHandSprite(ctx, sheets, at, state = null) {
+  blit(ctx, sheets, whoToDraw(state, 'farmer'), at.x * TILE, at.y * TILE - 2);
 }
 
 /** One animal sprite at a tile, used for the placement ghost. */

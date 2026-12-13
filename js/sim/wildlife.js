@@ -29,7 +29,7 @@
 import { emitUnlessSuspended } from '../engine/events.js';
 import { findPath } from '../world/pathfind.js';
 import { PLOT, plotCoords } from '../world/land.js';
-import { WILD_KINDS, WILD_IDS, TURKEY_IDS, wildDef } from './wildkinds.js';
+import { WILD_KINDS, WILD_IDS, TURKEY_IDS, HOLIDAY_IDS, wildDef } from './wildkinds.js';
 import { noteBefriended, noteMet } from './achievements.js';
 import {
   makeAnimal, showEmote, actorFor, FOOD_DURATION, WATER_DURATION,
@@ -96,10 +96,12 @@ export function updateWildlife(state) {
 
   if (state.tickCount % SCARE_INTERVAL === 0) intimidate(state);
   turkeyOfTheDay(state);
+  visitorOfTheDay(state);
 
   if (state.tickCount % WILD_INTERVAL !== 0) return;
-  // November's turkeys are guests of the event, not of chance: they take
-  // nobody's place under the cap, and don't count as one of the day's five.
+  // November's turkeys and December's visitors are guests of the event, not of
+  // chance: they take nobody's place under the cap, and don't count as one of
+  // the day's five.
   if (wildOnes(state).filter((a) => WILD_KINDS[a.type]).length >= WILD_CAP) return;
   if (arrivalsToday(state) >= WILD_PER_DAY) return;
   if (arrive(state)) {
@@ -150,6 +152,30 @@ export function turkeyOfTheDay(state) {
 export function nextTurkey(state) {
   const fresh = TURKEY_IDS.filter((id) => !((state.wildJournal || {})[id]?.befriended > 0));
   const pool = fresh.length ? fresh : TURKEY_IDS;
+  return pool[state.rng.int(pool.length)];
+}
+
+// --- December's winter visitors ----------------------------------------------
+
+/**
+ * One winter animal a day for the whole of December: the turkeys' arrangement,
+ * a month on. Owed from the first look of each day in the season —
+ * sim/christmas.js sets `visitorDue` from the real date at boot — and paid the
+ * moment there is somewhere for it to stand, on the turkeys' own retry.
+ */
+export function visitorOfTheDay(state) {
+  const season = state.christmas;
+  if (!season?.on || !season.visitorDue) return null;
+  if (state.tickCount % TURKEY_RETRY !== 0) return null;
+  const visitor = arrive(state, nextVisitor(state));
+  if (visitor) season.visitorDue = false;
+  return visitor;
+}
+
+/** Which one comes today: one she hasn't won over yet, while there is one. */
+export function nextVisitor(state) {
+  const fresh = HOLIDAY_IDS.filter((id) => !((state.wildJournal || {})[id]?.befriended > 0));
+  const pool = fresh.length ? fresh : HOLIDAY_IDS;
   return pool[state.rng.int(pool.length)];
 }
 

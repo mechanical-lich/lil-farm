@@ -6,7 +6,11 @@ import { TILE } from '../config.js';
 /** Half a tile: autotiling works a quarter of a tile at a time. */
 const HALF = TILE / 2;
 import { GROUND, OBJ, isTilled, isWater } from '../world/tiledefs.js';
-import { SPRITES, TOWN, WATER, RIVER, BARN, HOUSE, DECORATIONS, CAPSULES, GOURD_DECOR, srcRect, sheetFor } from './sprites.js';
+import {
+  SPRITES, TOWN, WATER, RIVER, BARN, HOUSE, DECORATIONS, CAPSULES, GOURD_DECOR, HOLIDAY_DECOR_SPRITES,
+  HOLIDAY_DECOR_BIG,
+  srcRect, sheetFor,
+} from './sprites.js';
 import { mushroomAt } from '../sim/mushrooms.js';
 import { crateAt, CRATE_CAPACITY } from '../sim/crates.js';
 import { hayAt, hayLeft, HAY_HELPINGS } from '../sim/hay.js';
@@ -17,6 +21,8 @@ import { balloonList } from '../sim/balloons.js';
 import { lanternList } from '../sim/lanterns.js';
 import { leafList, LEAF_IDS } from '../sim/thanksgiving.js';
 import { gourdDecorList } from '../sim/gourddecor.js';
+import { presentList, snowflakeList, SNOWFLAKE_IDS } from '../sim/christmas.js';
+import { holidayDecorList } from '../sim/holidaydecor.js';
 import { shadowFor, SHADOW_ALPHA } from './fishart.js';
 import { flowerAt, isWatered } from '../sim/flowers.js';
 import { flowerCanvas } from './flowerart.js';
@@ -324,6 +330,9 @@ export function drawObjects(ctx, sheets, state, view, entityRows = null) {
   const lanterns = lanternsByRow(state, view);
   const gourds = byRow(gourdDecorList(state), view);
   const leaves = byRow(leafList(state), view);
+  const presents = byRow(presentList(state), view);
+  const snowflakes = byRow(snowflakeList(state), view);
+  const holidayDecor = byRow(holidayDecorList(state), view);
 
   for (let y = view.y0; y <= view.y1; y++) {
     for (let x = view.x0; x <= view.x1; x++) {
@@ -348,6 +357,16 @@ export function drawObjects(ctx, sheets, state, view, entityRows = null) {
       const sprite = GOURD_DECOR[g.type];
       if (sprite) blit(ctx, sheets, sprite, g.x * TILE, y * TILE);
     }
+    // December's: snowflakes lying like leaves, presents sitting like
+    // lanterns, and the decorations out of them set out like gourds.
+    for (const f of snowflakes.get(y) || []) {
+      const col = SNOWFLAKE_IDS.indexOf(f.kind);
+      if (col >= 0) ctx.drawImage(sheets.snowflakes, col * TILE, 0, TILE, TILE, f.x * TILE, y * TILE, TILE, TILE);
+    }
+    for (const p of presents.get(y) || []) {
+      ctx.drawImage(sheets.presents, (p.wrap || 0) * TILE, 0, TILE, TILE, p.x * TILE, y * TILE, TILE, TILE);
+    }
+    for (const d of holidayDecor.get(y) || []) drawHolidayDecor(ctx, sheets, d.type, d.x * TILE, y * TILE);
     // Draw each building as its bottom row comes up, so it sorts against other
     // objects the same way a tall sprite does: things lower on screen overlap it.
     drawBuildingsEndingAt(ctx, sheets, state, y);
@@ -470,6 +489,25 @@ function drawBalloons(ctx, sheets, state, view) {
 }
 
 /** Things sitting on tiles in view, by row, for drawObjects to place as it goes. */
+/**
+ * One holiday decoration, with the top-left of the tile it stands on at px,py.
+ *
+ * Most are a tile. The two big Christmas trees are drawn standing on their
+ * bottom row, so the rest of the art goes up from the tile and, for the grand
+ * one, across onto the next — see HOLIDAY_DECOR_BIG. The farm, the city, the
+ * sanctuary and the placement ghost all draw them through here, so the tree
+ * is the same tree wherever it is put.
+ */
+export function drawHolidayDecor(ctx, sheets, type, px, py) {
+  const big = HOLIDAY_DECOR_BIG[type];
+  if (big) {
+    ctx.drawImage(sheets.holidaytrees, big.sx, 0, big.w, big.h, px, py + TILE - big.h, big.w, big.h);
+    return;
+  }
+  const sprite = HOLIDAY_DECOR_SPRITES[type];
+  if (sprite) blit(ctx, sheets, sprite, px, py);
+}
+
 function byRow(list, view) {
   const rows = new Map();
   for (const t of list) {

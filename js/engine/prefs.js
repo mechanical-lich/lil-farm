@@ -15,6 +15,10 @@ const DEFAULTS = {
   // Labels on the tool buttons. On a small phone the bar scrolls sideways, and
   // dropping to icons alone fits every tool on screen at once.
   toolLabels: true,
+  // Whether the farmer and the farmhands dress up for a seasonal event: Santa
+  // and his elves through December. On unless she turns it off — the event
+  // itself carries on either way; this is only what the two of them wear.
+  holidayOutfits: true,
 };
 
 let cache = null;
