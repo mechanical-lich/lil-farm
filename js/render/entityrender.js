@@ -146,19 +146,38 @@ function drawWorkBar(ctx, state, x, y) {
 }
 
 /**
+ * The colours tiles are marked in: what is queued, what the farmer is on now,
+ * the lines inside a big footprint, and the first corner of a row being drawn.
+ *
+ * Two sets, because the first was chosen against grass — white and pale
+ * yellow, which on snow are white on white. With the winter look on they are
+ * blue instead: a queued tile in a clear sky blue, and the one being worked a
+ * deeper one, so "this one now" still stands out from "these next".
+ */
+const MARKS = {
+  grass: {
+    queued: 'rgba(255,255,255,0.75)', inner: 'rgba(255,255,255,0.28)', active: '#ffe680', anchor: '#fff3b0',
+  },
+  snow: {
+    queued: 'rgba(64,156,236,0.95)', inner: 'rgba(64,156,236,0.45)', active: '#1f7fd6', anchor: '#409cec',
+  },
+};
+
+/**
  * Marks the first corner of a tilling row while the player picks the second.
  * Without this the game looks unresponsive to that first tap.
  */
-export function drawTillAnchor(ctx, anchor, tickCount) {
+export function drawTillAnchor(ctx, anchor, tickCount, snowy = false) {
   const x = anchor.x * TILE;
   const y = anchor.y * TILE;
+  const marks = snowy ? MARKS.snow : MARKS.grass;
 
   ctx.globalAlpha = 0.35 + 0.2 * Math.sin(tickCount / 1.5);
-  ctx.fillStyle = '#ffe680';
+  ctx.fillStyle = marks.active;
   ctx.fillRect(x, y, TILE, TILE);
   ctx.globalAlpha = 1;
 
-  ctx.strokeStyle = '#fff3b0';
+  ctx.strokeStyle = marks.anchor;
   ctx.lineWidth = 1;
   ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
 }
@@ -301,8 +320,9 @@ export function drawPlacementGhost(ctx, sheets, pending) {
 }
 
 /** Highlights tiles that have queued work, so the player can see the plan. */
-export function drawTaskMarkers(ctx, state, view) {
+export function drawTaskMarkers(ctx, state, view, snowy = false) {
   const time = state.tickCount;
+  const marks = snowy ? MARKS.snow : MARKS.grass;
   for (const task of state.tasks) {
     // Most tasks cover one tile; structures carry their own footprint, so a
     // queued barn is outlined across all six tiles it will stand on rather
@@ -321,19 +341,19 @@ export function drawTaskMarkers(ctx, state, view) {
     if (active) {
       // Pulse the current task so it's obvious what the farmer is heading for.
       ctx.globalAlpha = 0.25 + 0.15 * Math.sin(time / 2);
-      ctx.fillStyle = '#ffe680';
+      ctx.fillStyle = marks.active;
       ctx.fillRect(x, y, pw, ph);
       ctx.globalAlpha = 1;
     }
 
-    ctx.strokeStyle = active ? '#ffe680' : 'rgba(255,255,255,0.75)';
+    ctx.strokeStyle = active ? marks.active : marks.queued;
     ctx.lineWidth = 1;
     ctx.strokeRect(x + 0.5, y + 0.5, pw - 1, ph - 1);
 
     // Multi-tile work also gets its interior tile edges hinted, so the player
     // can count the ground it will take up.
     if (w > 1 || h > 1) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.strokeStyle = marks.inner;
       for (let i = 1; i < w; i++) {
         ctx.beginPath();
         ctx.moveTo(x + i * TILE + 0.5, y + 1);

@@ -662,8 +662,15 @@ export async function loadSheets() {
  * nothing that draws has to know which it was handed. The soil capsules and
  * the road strip are shared too; a bed has its grass knocked out already, and
  * the road is kept clear.
+ *
+ * Each copy is handed back as a decoded bitmap, not as the canvas it was made
+ * on. That canvas has to be read back from to change its pixels, which keeps
+ * it in ordinary memory, and drawing every ground tile of every frame out of
+ * one of those is slower than drawing from an image — measured at about 70%
+ * more per tile on a desktop, and reported as lag on a phone. A bitmap is the
+ * same kind of thing the ordinary sheets are.
  */
-export function buildWinterSheets(sheets) {
+export async function buildWinterSheets(sheets) {
   const winter = { ...sheets };
   for (const [name, plan] of Object.entries(WINTER_PLAN)) {
     const src = sheets[name];
@@ -676,7 +683,8 @@ export function buildWinterSheets(sheets) {
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     winterise(img.data, canvas.width, canvas.height, plan);
     ctx.putImageData(img, 0, 0);
-    winter[name] = canvas;
+    // Without createImageBitmap the canvas itself still works; it is only slower.
+    winter[name] = typeof createImageBitmap === 'function' ? await createImageBitmap(canvas) : canvas;
   }
   return winter;
 }

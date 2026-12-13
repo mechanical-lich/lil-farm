@@ -16,6 +16,7 @@ export class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.sheets = sheets;
+    this.snowy = false;
     this.camera = camera;
     this.dpr = 1;
     // Which map is on screen: 'farm' or 'city'. The farm keeps simulating
@@ -66,10 +67,15 @@ export class Renderer {
     this.forceNext = true;
   }
 
-  /** Swaps the art everything is drawn from — the winter look, or back. */
-  setSheets(sheets) {
-    if (this.sheets === sheets) return;
+  /**
+   * Swaps the art everything is drawn from — the winter look, or back.
+   * `snowy` says which it is, for the few things drawn in a colour chosen
+   * against the ground rather than from a sheet: see MARKS in entityrender.
+   */
+  setSheets(sheets, snowy = false) {
+    if (this.sheets === sheets && this.snowy === snowy) return;
     this.sheets = sheets;
+    this.snowy = snowy;
     this.forceNext = true;
   }
 
@@ -143,14 +149,14 @@ export class Renderer {
       return;
     }
     drawGround(ctx, this.sheets, state, view);
-    drawTaskMarkers(ctx, state, view);
+    drawTaskMarkers(ctx, state, view, this.snowy);
     drawCrops(ctx, this.sheets, state, view);
     // Movers are handed to the object pass so they sort by row alongside
     // scenery rather than always being painted on top of it.
     drawObjects(ctx, this.sheets, state, view, entitiesByRow(state, alpha));
     drawUnowned(ctx, state, view);
     drawEmotes(ctx, this.sheets, state, view, alpha);
-    if (overlay?.tillAnchor) drawTillAnchor(ctx, overlay.tillAnchor, state.tickCount);
+    if (overlay?.tillAnchor) drawTillAnchor(ctx, overlay.tillAnchor, state.tickCount, this.snowy);
     if (overlay?.pending) drawPlacementGhost(ctx, this.sheets, overlay.pending);
     if (overlay?.carried) drawCarriedGhost(ctx, this.sheets, state, overlay.carried);
 

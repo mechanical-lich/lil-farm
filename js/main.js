@@ -110,12 +110,15 @@ async function boot() {
   // setting, and December turns it on once by itself — see followTheSeason.
   // Settled here, before the first frame, so the farm never flashes green.
   let winterSheets = null;
-  const applyLook = () => {
-    if (getPref('winterLook')) winterSheets = winterSheets || buildWinterSheets(sheets);
-    renderer.setSheets(getPref('winterLook') ? winterSheets : sheets);
+  const applyLook = async () => {
+    if (getPref('winterLook')) winterSheets = winterSheets || await buildWinterSheets(sheets);
+    // Asked again rather than remembered: building them takes a moment, and
+    // she may have switched it back off in that moment.
+    const snowy = getPref('winterLook') && !!winterSheets;
+    renderer.setSheets(snowy ? winterSheets : sheets, snowy);
   };
   followTheSeason(isChristmasSeason(today()), today().slice(0, 4));
-  applyLook();
+  await applyLook();
   events.on('prefs:changed', (key) => { if (key === 'winterLook') applyLook(); });
   camera.centerOnTile(state.farmer.x, state.farmer.y);
 
