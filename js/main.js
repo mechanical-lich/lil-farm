@@ -851,6 +851,9 @@ function wirePlacementButtons() {
 }
 
 /** Queues the action the current tool implies for a tile, if any. */
+/** Tasks queued without a "Queued" toast. */
+const QUIET_QUEUE = new Set(['pick', 'forage']);
+
 function queueTileTask(state, toolbar, x, y, { announce }) {
   const tool = toolbar.getTool();
 
@@ -995,7 +998,9 @@ function queueTileTask(state, toolbar, x, y, { announce }) {
     return;
   }
   const task = addTask(state, spec);
-  if (task && announce) toast(`Queued: ${taskLabel(task)}`);
+  // Picking flowers and mushrooms is tap after tap down a patch; the farmer
+  // walking over is answer enough, and a toast for each tap only got in the way.
+  if (task && announce && !QUIET_QUEUE.has(task.type)) toast(`Queued: ${taskLabel(task)}`);
 }
 
 /** Explains an ignored tap, since silence just reads as a broken button. */
@@ -1619,12 +1624,19 @@ function wireToastFeedback(state) {
     if (first) toast(`🎁 New decoration: ${name}! Place it from your bag`);
   });
 
+  // Picking flowers and mushrooms is done by the armful, and a toast for every
+  // one buried the toasts that mattered. Only a first find is worth a word;
+  // the rest just turn up in the bag.
   events.on('mushroom:found', ({ name, first }) => {
-    toast(first ? `New find: ${name}!` : `Picked a ${name.toLowerCase()}`);
+    if (first) toast(`New find: ${name}! It's in your journal`);
   });
+  events.on('flower:picked', ({ name, first }) => {
+    if (first) toast(`New find: ${name}! It's in your journal`);
+  });
+  const QUIET_TASKS = new Set(['pick', 'forage']);
 
-  events.on('task:done', ({ gained }) => {
-    if (!gained) return;
+  events.on('task:done', ({ task, gained }) => {
+    if (!gained || QUIET_TASKS.has(task?.type)) return;
     const parts = Object.entries(gained).map(([id, n]) => `+${n} ${itemName(id)}`);
     if (parts.length) toast(parts.join(', '));
   });
